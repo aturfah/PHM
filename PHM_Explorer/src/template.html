@@ -45,7 +45,7 @@
 
 * { box-sizing: border-box; }
 body { background: var(--bg); color: var(--ink); font-family: var(--font-body); margin: 0; padding-inline: 20px; padding-block: 28px 60px; font-size: 15px; line-height: 1.5; }
-.page { max-width: 1180px; margin: 0 auto; }
+.page { max-width: 1440px; margin: 0 auto; }
 
 header.hero { padding-bottom: 18px; border-bottom: 1px solid var(--border); margin-bottom: 22px; }
 .eyebrow { font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--accent); margin: 0 0 10px; }
@@ -81,7 +81,8 @@ h1 { font-family: var(--font-display); font-weight: 600; font-size: clamp(1.7rem
 }
 .drop-overlay-card code { font-family: var(--font-mono); font-weight: 700; }
 
-.layout { display: grid; grid-template-columns: 1.15fr 1fr; gap: 18px; align-items: start; }
+/* scatter + annotation on the left (narrow), PHM result on the right (wide) */
+.layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 18px; align-items: start; }
 .layout.no-scatter { grid-template-columns: 1fr; max-width: 640px; margin: 0 auto; }
 @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
 
@@ -125,8 +126,10 @@ canvas, svg { display: block; width: 100%; height: auto; }
 footer { margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--border); font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-faint); min-height: 1.2em; }
 
 .hit { fill: transparent; cursor: crosshair; pointer-events: all; }
-.seg { stroke: var(--ink-faint); stroke-width: 1.3; fill: none; pointer-events: none; }
-.seg.active { stroke: var(--gold); stroke-width: 2.4; }
+/* stroke widths in screen pixels, so lines don't thicken as the panel widens */
+.seg { stroke: var(--ink-faint); stroke-width: 1.5px; vector-effect: non-scaling-stroke; fill: none; pointer-events: none; }
+.seg.active { stroke: var(--gold); stroke-width: 2.6px; }
+.seg.disc { stroke-dasharray: 4 3; }
 .leaftick { fill: var(--ink-faint); pointer-events: none; }
 .leaftick.active { fill: var(--gold); }
 .leaflabel { font-family: var(--font-mono); font-size: 2.6px; text-anchor: middle; fill: var(--ink-faint); }
@@ -166,8 +169,7 @@ footer { margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--border
       <p class="hint" id="scatter-hint">hover a dendrogram branch or leaf &rarr;</p>
     </div>
     <div class="panel" id="annot-panel" style="display:none;">
-      <h2 id="annot-title">Annotation</h2>
-      <p class="sub">Static view of the same points, one color per category. Not used by the fit.</p>
+      <h2 id="annot-title">Reference</h2>
       <div class="plotbox"><canvas id="annot"></canvas></div>
       <div class="legend cats" id="annot-legend"></div>
     </div>
@@ -177,10 +179,10 @@ footer { margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--border
     <div class="panel">
       <h2>PHM Result</h2>
       <div class="combo">
-        <div class="plotbox"><svg id="dendro" viewBox="0 0 100 62" preserveAspectRatio="none"></svg></div>
+        <div class="plotbox"><svg id="dendro" viewBox="0 0 100 66" preserveAspectRatio="none"></svg></div>
         <div class="plotbox"><canvas id="heatmap"></canvas></div>
       </div>
-      <p class="hint">blue = well separated &middot; red = weakly distinguishable &middot; each column below lines up with the leaf directly above it</p>
+      <p class="hint">blue = well separated &middot; red = weakly distinguishable &middot; each column below lines up with the leaf directly above it<span id="disc-hint" style="display:none;"> &middot; dashed = merge with value 0 (no overlap), which PHM leaves out of its tree</span></p>
     </div>
   </div>
 </div>
@@ -234,6 +236,17 @@ footer { margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--border
   var heatGrid = null;            // cached displayK x displayK fill-color grid
 
   document.addEventListener("DOMContentLoaded", init);
+
+  // Panels change width with the window: redraw so plots keep fitting them.
+  var resizeTimer = null;
+  window.addEventListener("resize", function() {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function() {
+      if (!RAW || !VIEW) return;
+      rebuildView(VIEW.displayK);
+      if (RAW.annotation && annotPanelEl.style.display !== "none") renderAnnotation();
+    }, 150);
+  });
 
   function init() {
     svg = document.getElementById("dendro");
@@ -397,14 +410,26 @@ footer { margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--border
     return "hsl(" + Math.round(((i - CAT_PALETTE.length) * 137.508) % 360) + ",60%,48%)";
   }
 
+  // Scatter canvases fill their panel's width (aspect 620:520), measured at
+  // draw time, so the plot always fits inside the panel whatever its width.
+  var SCATTER_ASPECT = 520 / 620, SCATTER_PAD = 14;
+  function scatterSize(canvas) {
+    var W = Math.max(160, Math.floor(canvas.parentElement.clientWidth || 620));
+    return { W: W, H: Math.round(W * SCATTER_ASPECT) };
+  }
+  // min/max with a loop: Math.min.apply fails on very long arrays
+  function extent(arr) {
+    var lo = Infinity, hi = -Infinity;
+    for (var i = 0; i < arr.length; i++) { var v = arr[i]; if (v < lo) lo = v; if (v > hi) hi = v; }
+    return [lo, hi];
+  }
+
   function renderAnnotation() {
     var A = RAW.annotation, x1 = RAW.points.x1, x2 = RAW.points.x2, N = x1.length;
-    document.getElementById("annot-title").textContent =
-      A.name && A.name !== "annotation" ? "Annotation: " + A.name : "Annotation";
-    var SW = 620, SH = 520, pad = 24;
+    var size = scatterSize(annotCanvas), SW = size.W, SH = size.H, pad = SCATTER_PAD;
     var ctx = setupCanvas(annotCanvas, SW, SH);
-    var x1min = Math.min.apply(null, x1), x1max = Math.max.apply(null, x1);
-    var x2min = Math.min.apply(null, x2), x2max = Math.max.apply(null, x2);
+    var e1 = extent(x1), e2 = extent(x2);
+    var x1min = e1[0], x1max = e1[1], x2min = e2[0], x2max = e2[1];
     var w = (x1max - x1min) || 1, h = (x2max - x2min) || 1;
     function sx(v) { return pad + (v - x1min) / w * (SW - 2 * pad); }
     function sy(v) { return SH - pad - (v - x2min) / h * (SH - 2 * pad); }
@@ -467,7 +492,8 @@ footer { margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--border
           return { type: "leaf", members: asArray(n.members), pos_min: n.pos_min, pos_max: n.pos_max, height: 0 };
         }),
         internal: internalFull.map(function(n) {
-          return { type: "internal", members: asArray(n.members), pos_min: n.pos_min, pos_max: n.pos_max, height: n.height };
+          return { type: "internal", members: asArray(n.members), pos_min: n.pos_min, pos_max: n.pos_max, height: n.height,
+                   value: n.value, disconnected: !!n.disconnected };
         }),
         groupPosOfRaw: groupPosOfRawFull
       };
@@ -513,7 +539,7 @@ footer { margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--border
       return {
         type: "internal", members: mem,
         pos_min: Math.min.apply(null, positions), pos_max: Math.max.apply(null, positions),
-        height: nd.height
+        height: nd.height, value: nd.value, disconnected: !!nd.disconnected
       };
     });
 
@@ -539,8 +565,15 @@ footer { margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--border
   // ===================================================================
   function rebuildView(displayK) {
     VIEW = collapse(RAW, displayK);
-    var visibleHeights = VIEW.internal.map(function(n) { return n.height; });
-    HEIGHT_RANGE = { min: Math.min.apply(null, visibleHeights), max: Math.max.apply(null, visibleHeights) };
+    // Only merges PHM draws set the scale: a disconnected merge (value 0, no
+    // overlap) has no d* height and is drawn as a dashed join above the tree.
+    var visibleHeights = VIEW.internal.filter(function(n) { return !n.disconnected; })
+                                      .map(function(n) { return n.height; });
+    HEIGHT_RANGE = visibleHeights.length
+      ? { min: Math.min.apply(null, visibleHeights), max: Math.max.apply(null, visibleHeights) }
+      : { min: 1, max: 1 };
+    var discHint = document.getElementById("disc-hint");
+    if (discHint) discHint.style.display = VIEW.internal.some(function(n) { return n.disconnected; }) ? "" : "none";
     heatGrid = null;
     clearActive();
     setInfo(null);
@@ -567,8 +600,8 @@ footer { margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--border
   // ===================================================================
   // Dendrogram
   // ===================================================================
-  var VBW = 100, VBH = 62;
-  var plotTop = 4, plotBottom = VBH - 10;
+  var VBW = 100, VBH = 66;
+  var plotTop = 4, plotBottom = VBH - 6;   // room below the baseline for the leaf labels
 
   // Shared horizontal margin, as a fraction of the plot width, for the
   // leaf/column axis -- used by BOTH svgX() below (the dendrogram) and
@@ -604,13 +637,23 @@ footer { margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--border
     // fraction of a percent still get their own hoverable band -- see the
     // note further down at pickNode().
     var MIN_GAP = 1.0;
-    var heightsAsc = VIEW.internal.map(function(n) { return n.height; }).slice().sort(function(a, b) { return a - b; });
+    // Disconnected merges (value 0 -- PHM leaves them out of its tree) get
+    // their own levels above the tree, in merge order, drawn dashed.
+    var DISC_GAP = 3.0;
+    var discNodes = VIEW.internal.filter(function(n) { return n.disconnected; });
+    var treeTop = plotTop + DISC_GAP * discNodes.length;
+    var discYByHeight = {};
+    discNodes.forEach(function(n, r) {
+      discYByHeight[n.height.toFixed(6)] = treeTop - DISC_GAP * (r + 1);
+    });
+    var heightsAsc = VIEW.internal.filter(function(n) { return !n.disconnected; })
+                                  .map(function(n) { return n.height; }).sort(function(a, b) { return a - b; });
     var adjByHeight = {};
     var prevAdj = plotBottom;
     heightsAsc.forEach(function(h) {
       var key = h.toFixed(6);
       if (adjByHeight.hasOwnProperty(key)) return;
-      var raw = plotBottom - (yScale(h) / yMaxDisp()) * (plotBottom - plotTop);
+      var raw = plotBottom - (yScale(h) / yMaxDisp()) * (plotBottom - treeTop);
       var adj = Math.min(raw, prevAdj - MIN_GAP);
       adjByHeight[key] = adj;
       prevAdj = adj;
@@ -618,8 +661,9 @@ footer { margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--border
     function dispY(h) {
       if (h === 0) return plotBottom;
       var key = h.toFixed(6);
+      if (discYByHeight.hasOwnProperty(key)) return discYByHeight[key];
       if (adjByHeight.hasOwnProperty(key)) return adjByHeight[key];
-      return plotBottom - (yScale(h) / yMaxDisp()) * (plotBottom - plotTop);
+      return plotBottom - (yScale(h) / yMaxDisp()) * (plotBottom - treeTop);
     }
 
     var ns = "http://www.w3.org/2000/svg";
@@ -665,22 +709,26 @@ footer { margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--border
       var lPos = leftState.x, rPos = rightState.x;
       var lx = svgX(lPos), rx = svgX(rPos);
       var segEls = [];
-      segEls.push(svg.appendChild(el("line", { class: "seg", x1: lx, x2: lx, y1: svgYof(leftState), y2: y })));
-      segEls.push(svg.appendChild(el("line", { class: "seg", x1: rx, x2: rx, y1: svgYof(rightState), y2: y })));
-      segEls.push(svg.appendChild(el("line", { class: "seg", x1: lx, x2: rx, y1: y, y2: y })));
+      var segClass = nd.disconnected ? "seg disc" : "seg";
+      segEls.push(svg.appendChild(el("line", { class: segClass, x1: lx, x2: lx, y1: svgYof(leftState), y2: y })));
+      segEls.push(svg.appendChild(el("line", { class: segClass, x1: rx, x2: rx, y1: svgYof(rightState), y2: y })));
+      segEls.push(svg.appendChild(el("line", { class: segClass, x1: lx, x2: rx, y1: y, y2: y })));
       var newState = { x: (lPos + rPos) / 2, y: y };
       allMem.forEach(function(m) { active[m] = newState; });
       domByNode.push(segEls);
     }
     for (var vi = 0; vi < VIEW.internal.length; vi++) nodeDomEls.push([VIEW.internal[vi], domByNode[vi]]);
 
-    // leaf ticks + labels
+    // leaf ticks + labels, sized in screen pixels (viewBox units per pixel)
+    var svgPxW = svg.getBoundingClientRect().width || 600;
+    var unitPerPx = VBW / svgPxW;
     for (var p = 1; p <= displayK; p++) {
       var leafNode = VIEW.leaves[p - 1];
       var mem = leafNode.members;
-      var tick = el("circle", { class: "leaftick", cx: svgX(p), cy: plotBottom, r: 1.1 });
+      var tick = el("circle", { class: "leaftick", cx: svgX(p), cy: plotBottom, r: 3 * unitPerPx });
       svg.appendChild(tick);
-      var lbl = el("text", { class: "leaflabel", x: svgX(p), y: plotBottom + 4.4 });
+      var lbl = el("text", { class: "leaflabel", x: svgX(p), y: plotBottom + 16 * unitPerPx });
+      lbl.style.fontSize = (11 * unitPerPx) + "px";
       lbl.textContent = mem.length === 1 ? mem[0] : ("\u00d7" + mem.length);
       svg.appendChild(lbl);
       nodeDomEls.push([leafNode, [tick]]);
@@ -747,13 +795,15 @@ footer { margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--border
   function heightBetween(a, b) {
     // smallest-height VIEW.internal node whose range spans both display
     // positions a and b -- i.e. the merge that first joins them.
-    var best = Infinity;
+    var best = Infinity, bestNode = null;
     for (var i = 0; i < VIEW.internal.length; i++) {
       var n = VIEW.internal[i];
       if (n.pos_min <= a && a <= n.pos_max && n.pos_min <= b && b <= n.pos_max) {
-        if (n.height < best) best = n.height;
+        if (n.height < best) { best = n.height; bestNode = n; }
       }
     }
+    // first joined by a disconnected (value-0) merge: no overlap at all
+    if (bestNode && bestNode.disconnected) return Infinity;
     return best;
   }
   function lerp(a, b, t) { return a + (b - a) * t; }
@@ -761,7 +811,8 @@ footer { margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--border
     var z = -h, lo = -HEIGHT_RANGE.max, hi = -HEIGHT_RANGE.min, mid = (lo + hi) / 2;
     var t, r, g, b;
     var BLUE = [0, 0, 255], WHITE = [255, 255, 255], RED = [255, 0, 0];
-    if (hi === lo) { r = 255; g = 255; b = 255; }
+    if (h === Infinity) { r = BLUE[0]; g = BLUE[1]; b = BLUE[2]; }   // no overlap
+    else if (hi === lo) { r = 255; g = 255; b = 255; }
     else if (z <= mid) {
       t = mid === lo ? 0 : (z - lo) / (mid - lo);
       r = lerp(BLUE[0], WHITE[0], t); g = lerp(BLUE[1], WHITE[1], t); b = lerp(BLUE[2], WHITE[2], t);
@@ -849,17 +900,20 @@ footer { margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--border
 
   function renderScatter(hoveredNode) {
     if (!RAW.points || !RAW.z) return;
-    var SW = 620, SH = 520, pad = 24;
-    if (!scatterCanvas._sized) { scatterCtx = setupCanvas(scatterCanvas, SW, SH); scatterCanvas._sized = true; }
+    var size = scatterSize(scatterCanvas), SW = size.W, SH = size.H, pad = SCATTER_PAD;
+    if (scatterCanvas._w !== SW) {           // (re)size only when the panel width changed
+      scatterCtx = setupCanvas(scatterCanvas, SW, SH);
+      scatterCanvas._w = SW;
+    }
     var x1 = RAW.points.x1, x2 = RAW.points.x2, N = x1.length;
     if (!scatterCanvas._domain) {
-      var x1min = Math.min.apply(null, x1), x1max = Math.max.apply(null, x1);
-      var x2min = Math.min.apply(null, x2), x2max = Math.max.apply(null, x2);
-      scatterCanvas._domain = { x1min: x1min, x1max: x1max, x2min: x2min, x2max: x2max };
+      var e1 = extent(x1), e2 = extent(x2);
+      scatterCanvas._domain = { x1min: e1[0], x1max: e1[1], x2min: e2[0], x2max: e2[1] };
     }
     var dom = scatterCanvas._domain;
-    function sx(v) { return pad + (v - dom.x1min) / (dom.x1max - dom.x1min) * (SW - 2 * pad); }
-    function sy(v) { return SH - pad - (v - dom.x2min) / (dom.x2max - dom.x2min) * (SH - 2 * pad); }
+    var w1 = (dom.x1max - dom.x1min) || 1, w2 = (dom.x2max - dom.x2min) || 1;
+    function sx(v) { return pad + (v - dom.x1min) / w1 * (SW - 2 * pad); }
+    function sy(v) { return SH - pad - (v - dom.x2min) / w2 * (SH - 2 * pad); }
 
     scatterCtx.clearRect(0, 0, SW, SH);
     scatterCtx.fillStyle = cssVar("--surface-2");
@@ -927,7 +981,16 @@ footer { margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--border
 
     var html = '<div class="headline">' + title + '</div>';
     html += '<div class="row"><span>components in this branch</span><b>' + members.length + ' / ' + RAW.meta.K + '</b></div>';
-    html += '<div class="row"><span>d* merge height</span><b>' + (isLeaf ? "0.0000 (leaf)" : node.height.toFixed(4)) + '</b></div>';
+    if (isLeaf) {
+      html += '<div class="row"><span>d* merge height</span><b>0.0000 (leaf)</b></div>';
+    } else if (node.disconnected) {
+      html += '<div class="row"><span>d* merge height</span><b>none (no overlap; PHM leaves this merge out)</b></div>';
+    } else {
+      html += '<div class="row"><span>d* merge height</span><b>' + node.height.toFixed(4) + '</b></div>';
+    }
+    if (!isLeaf && node.value != null) {
+      html += '<div class="row"><span>merge value</span><b>' + node.value + '</b></div>';
+    }
     if (RAW.points && RAW.z) {
       var memberSet = new Set(members);
       var n = RAW.z.length, count = 0, sum = 0;

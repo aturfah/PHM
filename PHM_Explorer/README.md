@@ -95,16 +95,16 @@ export_phm_json(
 Run `r/view_in_explorer.R` to launch the PHM explorer directly from the command line:
 
 ```
-Rscript PHM_Explorer/r/view_in_explorer.R <fit.rds> [X.rds] [--scatter=<plot.rds>]
+Rscript PHM_Explorer/r/view_in_explorer.R <fit.rds> [--scatter=<X.rds>] [--reference=<xy.rds>]
 ```
 
 | Argument | Meaning |
 |---|---|
 | `<fit.rds>` | Required. A saved `PHMv2()` result |
-| `X.rds` | Optional. The data matrix for the scatter panel |
-| `--scatter=<plot.rds>` | Optional. A data frame of 2D coordinates for the scatter panel|
+| `--scatter=<X.rds>` | Optional. The data matrix the fit was run on (or a subsample of its rows), used to compute the posterior probabilities that shade the scatter panel |
+| `--reference=<xy.rds>` | Optional. A data frame of 2D coordinates (`x`, `y`) for the scatter panel, with optional `annotation` and `id` columns. Without it, the first two columns of `X` are plotted |
 
-The script requires the `PHM` package, `jsonlite` and `python3` to run. It generates a html file, which can be opened with with `open` on macOS or `xdg-open` on Linux.
+The script requires `jsonlite` and `python3` to run (the `PHM` package is needed to make the fit, not to view it). It generates a html file, which can be opened with with `open` on macOS or `xdg-open` on Linux.
 
 
 
@@ -115,3 +115,9 @@ The script requires the `PHM` package, `jsonlite` and `python3` to run. It gener
 ```
 python3 src/build.py --data examples/compound_11700_export.json --out index.html
 ```
+
+## Large fits and zero-value merges
+
+- **Many components.** The exporter reads the merge tree straight from the fit (`mergeComps`, `mergeValues`), with the same leaf order and d\* heights as PHM's own `plotPHMv2Dendrogram()`, so a fit with thousands of components exports in seconds. The page opens collapsed to the top 20 merges; raise **show top** to see more.
+- **Many points.** Posteriors are computed in chunks (`chunk_rows`, default 10,000 points), so memory stays around `3 * chunk_rows * K * 8` bytes (about 650 MB for K = 2,705) whatever the number of points. The exporter prints the expected working memory and export size, and warns above 200,000 points: the page then gets large and every hover recolors every point, so a random subsample (the same rows of `X`, `xy` and the annotation) is the better choice.
+- **Merges with value 0.** PHM leaves merges whose value is not above `threshold` (default 0, i.e. no overlap at all) out of its dendrogram. The Explorer does the same: such merges are drawn as dashed joins above the tree, take no part in the height or color scales, and show as fully separated (blue) in the heatmap.

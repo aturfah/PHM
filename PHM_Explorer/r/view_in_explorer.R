@@ -10,20 +10,22 @@
 ## any directory.
 ##
 ## Usage:
-##   Rscript view_in_explorer.R <fit.rds> [X.rds] [--scatter=<plot.rds>]
+##   Rscript view_in_explorer.R <fit.rds> [--scatter=<X.rds>] [--reference=<xy.rds>]
 ##
-## <fit.rds>  Required. A saved PHMv2() result, e.g. from
-##            combineDensityReplicates() (whatever CFG$outPath pointed at).
-## [X.rds]    Optional. The same data matrix that fit was run on (CFG$dataPath).
-##            Adds the scatter panel. Without it you still get a complete,
-##            valid export -- just the dendrogram/heatmap, no scatter (see
-##            README.md: "A tree-only export is entirely valid."). Without
-##            --scatter=, the first two columns of X (X[, 1:2]) are plotted;
-##            if X has more than 2 columns, use --scatter= below to plot a
-##            better 2D layout (UMAP, t-SNE, PCA, ...) instead.
+## <fit.rds>      Required. A saved PHMv2() result, e.g. from
+##                combineDensityReplicates() (whatever CFG$outPath pointed at).
+## --scatter=     Optional. The data matrix the fit was run on (CFG$dataPath),
+##                or a subsample of its rows. Used to compute each point's
+##                posterior probabilities, which shade the scatter panel.
+##                Without it you still get a complete, valid export -- just
+##                the dendrogram/heatmap, no scatter (see README.md: "A
+##                tree-only export is entirely valid."). Without --reference=,
+##                the first two columns of X (X[, 1:2]) are plotted; if X has
+##                more than 2 columns, use --reference= below to plot a better
+##                2D layout (UMAP, t-SNE, PCA, ...) instead.
 ##
-## [--scatter=]  Optional. A data frame for 2D plotting, used only by the Explorer
-##            (see README.md, "Launch explorer from command line"). Columns:
+## --reference=   Optional. A data frame for 2D plotting, used only by the Explorer
+##                (see README.md, "Launch explorer from command line"). Columns:
 ##              x, y         required, numeric -- the 2D coordinates to plot;
 ##                           they replace X as the scatter layout, so this is
 ##                           how to get a scatter for data with D > 2
@@ -34,8 +36,8 @@
 ##            Row i must be the same observation as row i of X. That is the
 ##            caller's responsibility; this script stops with an error only on
 ##            clear evidence of misalignment (different row counts, or ids that
-##            disagree with X's rownames) and then uses NONE of the scatter data.
-##            The scatter data never touches the fit.
+##            disagree with X's rownames) and then uses NONE of the reference data.
+##            The reference data never touches the fit.
 ##
 ## Output: <fit.rds>'s own directory gets two new files next to it, named
 ## after <fit.rds> itself -- e.g. phm_fit.rds -> phm_fit_export.json and
@@ -46,22 +48,32 @@
 ## PHM_Explorer/ is the parent of the r/ folder this script lives in.
 PHM_EXPLORER_DIR <- local({
   f <- sub("^--file=", "", grep("^--file=", commandArgs(trailingOnly = FALSE), value = TRUE))
-  if (length(f) != 1) stop("run this with Rscript: Rscript view_in_explorer.R <fit.rds> [X.rds] [--scatter=<plot.rds>]")
+  if (length(f) != 1) stop("run this with Rscript: Rscript view_in_explorer.R <fit.rds> [--scatter=<X.rds>] [--reference=<xy.rds>]")
   dirname(dirname(normalizePath(f)))
 })
 
-usage <- "usage: Rscript view_in_explorer.R <fit.rds> [X.rds] [--scatter=<plot.rds>]"
+usage <- "usage: Rscript view_in_explorer.R <fit.rds> [--scatter=<X.rds>] [--reference=<xy.rds>]"
 cliArgs <- commandArgs(trailingOnly = TRUE)
-scatterFlag <- grepl("^--scatter=", cliArgs)
-scatterPath <- if (any(scatterFlag)) sub("^--scatter=", "", cliArgs[scatterFlag][1]) else NA
-if (sum(scatterFlag) > 1) stop(usage)
-posArgs <- cliArgs[!scatterFlag]
-if (any(grepl("^--", posArgs)) || length(posArgs) < 1 || length(posArgs) > 2 ||
-    (!is.na(scatterPath) && !nzchar(scatterPath))) {
+flagValue <- function(name) {
+  hit <- grepl(paste0("^--", name, "="), cliArgs)
+  if (sum(hit) > 1) stop(sprintf("--%s given more than once\n%s", name, usage))
+  if (!any(hit)) return(NA_character_)
+  v <- sub(paste0("^--", name, "="), "", cliArgs[hit])
+  if (!nzchar(v)) stop(sprintf("--%s= needs a file path\n%s", name, usage))
+  v
+}
+xPath <- flagValue("scatter")       # data matrix X -> posteriors for the scatter
+refPath <- flagValue("reference")   # 2D coordinates (+ annotation) data frame
+isFlag <- grepl("^--", cliArgs)
+unknown <- cliArgs[isFlag & !grepl("^--(scatter|reference)=", cliArgs)]
+posArgs <- cliArgs[!isFlag]
+if (length(unknown) > 0 || length(posArgs) != 1) {
+  if (length(posArgs) == 2) {
+    stop("the data matrix is now passed as --scatter=<X.rds> (and the 2D plotting data as --reference=<xy.rds>)\n", usage)
+  }
   stop(usage)
 }
 rdsPath <- posArgs[1]
-xPath <- if (length(posArgs) >= 2) posArgs[2] else NA
 
 ## --- preflight: the same "every problem at once" approach as
 ## single_machine/check_requirements.R, rather than failing on the first
@@ -72,11 +84,11 @@ if (!file.exists(rdsPath)) {
   problems <- c(problems, sprintf("fit file '%s' not found", rdsPath))
 }
 if (!is.na(xPath) && !file.exists(xPath)) {
-  problems <- c(problems, sprintf("data file '%s' not found", xPath))
+  problems <- c(problems, sprintf("--scatter data matrix file '%s' not found", xPath))
 }
 
-if (!is.na(scatterPath) && !file.exists(scatterPath)) {
-  problems <- c(problems, sprintf("scatter data file '%s' not found", scatterPath))
+if (!is.na(refPath) && !file.exists(refPath)) {
+  problems <- c(problems, sprintf("reference data file '%s' not found", refPath))
 }
 
 exporterPath <- file.path(PHM_EXPLORER_DIR, "r", "export_phm_json.R")
@@ -90,9 +102,6 @@ if (!dir.exists(PHM_EXPLORER_DIR)) {
   if (!file.exists(buildPyPath)) problems <- c(problems, sprintf("missing %s -- keep this script in PHM_Explorer/r/", buildPyPath))
 }
 
-if (!requireNamespace("PHM", quietly = TRUE)) {
-  problems <- c(problems, "R package 'PHM' is not installed -- export_phm_json() needs it: install.packages(c(\"remotes\", \"jsonlite\")); remotes::install_github(\"aturfah/PHM\")")
-}
 if (!requireNamespace("jsonlite", quietly = TRUE)) {
   problems <- c(problems, "R package 'jsonlite' is not installed: install.packages(\"jsonlite\")")
 }
@@ -112,38 +121,38 @@ source(exporterPath)
 fit <- readRDS(rdsPath)
 X <- if (!is.na(xPath)) readRDS(xPath) else NULL
 
-## --- optional scatter data: validate before anything is written; on any
+## --- optional reference (2D plotting) data: validate before anything is written; on any
 ## problem, stop and use none of it ---
 xy <- NULL
 annotation <- NULL
-if (!is.na(scatterPath)) {
-  scatterDat <- readRDS(scatterPath)
-  if (!is.data.frame(scatterDat) && !is.matrix(scatterDat)) {
-    stop(sprintf("scatter data '%s' must be a data frame (or matrix) with columns x and y", scatterPath))
+if (!is.na(refPath)) {
+  refDat <- readRDS(refPath)
+  if (!is.data.frame(refDat) && !is.matrix(refDat)) {
+    stop(sprintf("reference data '%s' must be a data frame (or matrix) with columns x and y", refPath))
   }
-  scatterDat <- as.data.frame(scatterDat, stringsAsFactors = FALSE)
-  if (!all(c("x", "y") %in% names(scatterDat))) {
-    stop(sprintf("scatter data '%s' must have columns named x and y (found: %s)",
-                 scatterPath, paste(names(scatterDat), collapse = ", ")))
+  refDat <- as.data.frame(refDat, stringsAsFactors = FALSE)
+  if (!all(c("x", "y") %in% names(refDat))) {
+    stop(sprintf("reference data '%s' must have columns named x and y (found: %s)",
+                 refPath, paste(names(refDat), collapse = ", ")))
   }
-  if (!is.numeric(scatterDat$x) || !is.numeric(scatterDat$y) ||
-      !all(is.finite(scatterDat$x)) || !all(is.finite(scatterDat$y))) {
-    stop("scatter data columns x and y must be numeric with no NA/NaN/Inf")
+  if (!is.numeric(refDat$x) || !is.numeric(refDat$y) ||
+      !all(is.finite(refDat$x)) || !all(is.finite(refDat$y))) {
+    stop("reference data columns x and y must be numeric with no NA/NaN/Inf")
   }
   if (!is.null(X)) {
-    if (nrow(scatterDat) != nrow(X)) {
-      stop(sprintf(paste0("scatter data has %d rows but X has %d -- they must be the same observations ",
-                          "in the same order. Scatter data NOT used."), nrow(scatterDat), nrow(X)))
+    if (nrow(refDat) != nrow(X)) {
+      stop(sprintf(paste0("reference data has %d rows but X has %d -- they must be the same observations ",
+                          "in the same order. Reference data NOT used."), nrow(refDat), nrow(X)))
     }
-    if ("id" %in% names(scatterDat) && !is.null(rownames(X)) &&
-        !identical(as.character(scatterDat$id), rownames(X))) {
-      stop("scatter data's id column does not match X's rownames (values or order). Scatter data NOT used.")
+    if ("id" %in% names(refDat) && !is.null(rownames(X)) &&
+        !identical(as.character(refDat$id), rownames(X))) {
+      stop("reference data's id column does not match X's rownames (values or order). Reference data NOT used.")
     }
   } else {
-    cat("note: no X given, so scatter data alignment with the data cannot be checked (and posterior shading is unavailable)\n")
+    cat("note: no --scatter X given, so reference data alignment with the data cannot be checked (and posterior shading is unavailable)\n")
   }
-  xy <- cbind(x = scatterDat$x, y = scatterDat$y)
-  if ("annotation" %in% names(scatterDat)) annotation <- scatterDat$annotation
+  xy <- cbind(x = refDat$x, y = refDat$y)
+  if ("annotation" %in% names(refDat)) annotation <- refDat$annotation
 }
 
 rdsDir <- dirname(normalizePath(rdsPath))

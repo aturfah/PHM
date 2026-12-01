@@ -425,8 +425,9 @@ install.packages(<span class="kw">"remotes"</span>)         <span class="cmt"># 
 remotes::install_github(<span class="kw">"aturfah/PHM"</span>)</code></pre>
       </div>
       <p>Then grab <code>export_phm_json.R</code> &mdash; the exporter script &mdash; and keep it
-        next to your analysis. It has no dependencies beyond <code>PHM</code> and
-        <code>jsonlite</code>, both loaded internally with <code>library()</code>.</p>
+        next to your analysis. It only needs <code>jsonlite</code>: it reads the merge tree
+        straight from the fit, so the <code>PHM</code> package doesn't even have to be loaded
+        to export a saved fit.</p>
     </section>
 
     <section class="step" id="export">
@@ -660,10 +661,19 @@ export_phm_json(
         columns for you. If your fit is higher-dimensional, pass the full <code>X</code> as-is
         and hand the exporter a separate 2D <code>xy</code> for the layout (see
         <a href="#export">above</a>).</p>
-      <p><b>Large fits stay fast</b> &mdash; per-point posteriors are stored sparsely
-        (<code>prob_eps</code>), and heatmap colors are computed from merge heights rather than
-        stored as a full K&times;K matrix, so exports scale gracefully into the thousands of
-        points and dozens of components.</p>
+      <p><b>Large fits stay fast</b> &mdash; the merge tree is read straight from the fit,
+        posteriors are computed in chunks of <code>chunk_rows</code> points (about
+        3&nbsp;&times;&nbsp;chunk_rows&nbsp;&times;&nbsp;K&nbsp;&times;&nbsp;8 bytes of memory, whatever
+        the number of points) and stored sparsely (<code>prob_eps</code>), and heatmap colors are
+        computed from merge heights rather than stored as a full K&times;K matrix. A fit with
+        thousands of components exports in seconds. The exporter prints the expected memory and
+        export size, and warns above 200,000 points, where the page itself gets slow: export a
+        random subsample (the same rows of <code>X</code>, <code>xy</code> and the annotation).</p>
+      <p><b>Dashed joins at the top of the tree</b> &mdash; a merge whose value is not above
+        <code>threshold</code> (default 0: no overlap at all) is one PHM leaves out of its own
+        dendrogram. The Explorer draws it as a dashed join above the tree, keeps it out of the
+        height and color scales, and colors the blocks it joins as fully separated in the
+        heatmap. Hover it to see its merge value.</p>
       <p style="margin-bottom:0;">Everything above the threshold line is derived once per
         export and reused for any display resolution &mdash; if you only want a different number
         of components shown, reach for the <b>show top &hellip; of K</b> control before you
