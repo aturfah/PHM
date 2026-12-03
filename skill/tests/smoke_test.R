@@ -525,25 +525,30 @@ if (requireNamespace("jsonlite", quietly = TRUE) && nzchar(Sys.which("python3"))
         raises(capture.output(export_phm_json(fit_un, xy = Xm, z = computePosteriorProbMatrix(params_mc, Xm),
                                               out_path = file.path(tdir, "u.json")))))
   saveRDS(ens, file.path(tdir, "fit.rds")); saveRDS(Xr, file.path(tdir, "X.rds"))
-  saveRDS(data.frame(x = Xr[, 1], y = Xr[, 2], annotation = factor(truth_r)), file.path(tdir, "scatter.rds"))
+  saveRDS(data.frame(x = Xr[, 1], y = Xr[, 2], annotation = factor(truth_r)), file.path(tdir, "xy.rds"))
   st <- system2(file.path(R.home("bin"), "Rscript"),
                 c(shQuote(file.path(explorer_dir, "r", "view_in_explorer.R")), shQuote(file.path(tdir, "fit.rds")),
-                  shQuote(file.path(tdir, "X.rds")), paste0("--scatter=", shQuote(file.path(tdir, "scatter.rds")))),
+                  paste0("--scatter=", shQuote(file.path(tdir, "X.rds"))), paste0("--reference=", shQuote(file.path(tdir, "xy.rds")))),
                 stdout = FALSE, stderr = FALSE, env = "BROWSER=true")
   html <- file.path(tdir, "fit_explorer.html")
   check("view_in_explorer.R writes <fit>_export.json and <fit>_explorer.html with the data embedded",
         file.exists(file.path(tdir, "fit_export.json")) && file.exists(html) &&
           !any(grepl("__DATA_JSON__", readLines(html, warn = FALSE), fixed = TRUE)))
-  saveRDS(data.frame(x = Xr[-1, 1], y = Xr[-1, 2]), file.path(tdir, "scatter_bad.rds"))
+  saveRDS(data.frame(x = Xr[-1, 1], y = Xr[-1, 2]), file.path(tdir, "xy_bad.rds"))
   st_bad <- system2(file.path(R.home("bin"), "Rscript"),
                     c(shQuote(file.path(explorer_dir, "r", "view_in_explorer.R")), shQuote(file.path(tdir, "fit.rds")),
-                      shQuote(file.path(tdir, "X.rds")), paste0("--scatter=", shQuote(file.path(tdir, "scatter_bad.rds")))),
+                      paste0("--scatter=", shQuote(file.path(tdir, "X.rds"))), paste0("--reference=", shQuote(file.path(tdir, "xy_bad.rds")))),
                     stdout = FALSE, stderr = FALSE)
-  check("view_in_explorer.R refuses scatter data whose row count differs from X", !identical(st_bad, 0L))
-  st_old <- system2(file.path(R.home("bin"), "Rscript"),
-                    c(shQuote(file.path(explorer_dir, "r", "view_in_explorer.R")), shQuote(file.path(tdir, "fit.rds")),
-                      paste0("--plot=", shQuote(file.path(tdir, "scatter.rds")))), stdout = FALSE, stderr = FALSE)
-  check("the old --plot= flag is rejected (renamed to --scatter=)", !identical(st_old, 0L))
+  check("view_in_explorer.R refuses reference data whose row count differs from X", !identical(st_bad, 0L))
+  run_old <- function(args) system2(file.path(R.home("bin"), "Rscript"),
+                    c(shQuote(file.path(explorer_dir, "r", "view_in_explorer.R")), shQuote(file.path(tdir, "fit.rds")), args),
+                    stdout = FALSE, stderr = FALSE)
+  check("the old --plot= flag is rejected (now --reference=)",
+        !identical(run_old(paste0("--plot=", shQuote(file.path(tdir, "xy.rds")))), 0L))
+  check("the old two-positional form fit.rds X.rds --scatter=xy.rds is rejected",
+        !identical(run_old(c(shQuote(file.path(tdir, "X.rds")), paste0("--scatter=", shQuote(file.path(tdir, "xy.rds"))))), 0L))
+  check("--scatter with a space instead of '=' is rejected",
+        !identical(run_old(c("--scatter", shQuote(file.path(tdir, "X.rds")))), 0L))
   X3 <- cbind(Xm, Xm[, 1] * Xm[, 2])
   fit3 <- PHMv2(paramsList = constructPmcParamsMclust(mclust::Mclust(X3, G = 4, verbose = FALSE)), mcSamples = 2e4)
   msg3 <- capture.output(export_phm_json(fit3, X = X3, out_path = file.path(tdir, "d3.json")), type = "message")

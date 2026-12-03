@@ -68,6 +68,10 @@ isFlag <- grepl("^--", cliArgs)
 unknown <- cliArgs[isFlag & !grepl("^--(scatter|reference)=", cliArgs)]
 posArgs <- cliArgs[!isFlag]
 if (length(unknown) > 0 || length(posArgs) != 1) {
+  spaced <- intersect(cliArgs, c("--scatter", "--reference"))
+  if (length(spaced) > 0) {
+    stop(sprintf("write %s with '=' and no space, e.g. --scatter=<X.rds> --reference=<xy.rds>\n", spaced[1]), usage)
+  }
   if (length(posArgs) == 2) {
     stop("the data matrix is now passed as --scatter=<X.rds> (and the 2D plotting data as --reference=<xy.rds>)\n", usage)
   }

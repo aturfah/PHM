@@ -16,14 +16,16 @@ Requirements: the PHM package, jsonlite, and python3 (for `build.py`).
 ## One command
 
 ```sh
-Rscript scripts/explorer/r/view_in_explorer.R <fit.rds> [X.rds] [--scatter=<scatter.rds>]
+Rscript scripts/explorer/r/view_in_explorer.R <fit.rds> [--scatter=<X.rds>] [--reference=<xy.rds>]
 ```
 
 | Argument | Meaning |
 |---|---|
 | `fit.rds` | A saved `PHMv2` object, e.g. `fitPHMEnsemble()` output or the ensemble pipeline's `outPath`. |
-| `X.rds` | Optional. An N × D matrix in the fit's own D dimensions: the fitting data, a subsample of it, or new data. Used to compute posteriors, and without `--scatter=` its first two columns `X[, 1:2]` are the scatter layout. Without it you get the tree and heatmap only. |
-| `--scatter=scatter.rds` | Optional (the flag was `--plot=` before Nov 25, 2026). A data frame with numeric `x`, `y` (the scatter layout, replacing `X[, 1:2]`; use it whenever D > 2), optional `annotation` (categorical; adds a second, static panel colored by category; `NA` = unlabeled) and optional `id` (checked against `rownames(X)`). Row i must be observation i of X. |
+| `--scatter=X.rds` | Optional. An N × D matrix in the fit's own D dimensions: the fitting data, a subsample of it, or new data. Used to compute the posteriors that shade the scatter panel, and without `--reference=` its first two columns `X[, 1:2]` are the scatter layout. Without it you get the tree and heatmap only. |
+| `--reference=xy.rds` | Optional. A data frame with numeric `x`, `y` (the scatter layout, replacing `X[, 1:2]`; use it whenever D > 2), optional `annotation` (categorical; adds a second, static panel colored by category; `NA` = unlabeled) and optional `id` (checked against `rownames(X)`). Row i must be observation i of X. |
+
+Both flags take the file after `=` with no space (`--scatter=X.rds`, not `--scatter X.rds`). Older forms are rejected with an error: `fit.rds X.rds --scatter=xy.rds` (earlier versions took the data matrix as a second positional argument and the 2-D data as `--scatter=`) and `--plot=` (the name of the 2-D data flag before Nov 25, 2026).
 
 It writes `<fit>_export.json` and `<fit>_explorer.html` next to the fit and opens the page (`open` on macOS, `xdg-open` on Linux; otherwise it prints the path). It checks for PHM, jsonlite, python3 and its own helper files first and lists every problem at once. It stops, using none of the scatter data, if its rows do not match X in count or `id`. Keep the script inside `scripts/explorer/r/`: it locates `export_phm_json.R` and `../src/build.py` relative to itself.
 
@@ -80,9 +82,11 @@ The scatter appears only when the export has both a layout (`xy`, or `X[, 1:2]` 
 |---|---|
 | "That file doesn't look like a PHM Explorer export" | The JSON lacks top-level `meta`, `nodes` or `xlabOrder`; it was not made by `export_phm_json()` or was edited. Re-export. |
 | No scatter panel | The export lacks posteriors (no `X` or `z`) or a layout. Give `X`, or `xy` plus `z`. |
-| Scatter looks like an uninformative blob | `xy` was omitted for D > 2 data, so `X[, 1:2]` was plotted. Pass a UMAP/t-SNE `xy` (or `--scatter=`). |
+| Scatter looks like an uninformative blob | `xy` was omitted for D > 2 data, so `X[, 1:2]` was plotted. Pass a UMAP/t-SNE `xy` (or `--reference=`). |
 | "X has N column(s) but the fit has M dimension(s)" | X is not the data the fit used, or the leaves are mixtures. See above. |
 | "d scaling only makes sense with alpha criterion" | Non-alpha fit; re-run with `scaling = "alpha"` reusing `deltaPmc`. |
-| "scatter data has N rows but X has M" / id mismatch | Scatter data not aligned with X; nothing from it was used. |
-| "usage: ... [--scatter=<plot.rds>]" when passing `--plot=` | The flag was renamed; use `--scatter=`. |
+| "reference data has N rows but X has M" / id mismatch | The `--reference=` data are not aligned with the `--scatter=` matrix; nothing from the reference data was used. |
+| "the data matrix is now passed as --scatter=<X.rds> ..." | The old form `fit.rds X.rds --scatter=xy.rds` was used. Write `fit.rds --scatter=X.rds --reference=xy.rds`. |
+| "write --scatter with '=' and no space" | Use `--scatter=X.rds`, not `--scatter X.rds` (same for `--reference=`). |
+| "usage: ..." when passing `--plot=` | The 2-D data flag is now `--reference=`. |
 | `python3 not found` | Install Python 3, or build elsewhere: the `.json` alone can be loaded into any already-built page. |

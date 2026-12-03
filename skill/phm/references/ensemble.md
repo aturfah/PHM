@@ -125,4 +125,4 @@ post <- recoverPosteriorv2(fit, 5, computePosteriorProbMatrix(fit$paramsList, X)
 lab  <- apply(post, 1, which.max)
 ```
 
-For interactive browsing: `Rscript <skill>/scripts/explorer/r/view_in_explorer.R phm_fit.rds X.rds` (see `explorer.md`).
+For interactive browsing: `Rscript <skill>/scripts/explorer/r/view_in_explorer.R phm_fit.rds --scatter=X.rds` (see `explorer.md`).

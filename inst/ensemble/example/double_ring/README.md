@@ -208,7 +208,7 @@ because `PHMv2()` estimates ΔPmc by Monte Carlo; the two-ring cut is the same.
 To view the fit in PHM Explorer (from a clone of the PHM repo):
 
 ```sh
-Rscript /path/to/PHM/PHM_Explorer/r/view_in_explorer.R double_ring_phm_fit.rds double_ring_X.rds
+Rscript /path/to/PHM/PHM_Explorer/r/view_in_explorer.R double_ring_phm_fit.rds --scatter=double_ring_X.rds
 ```
 
 ## Why these settings

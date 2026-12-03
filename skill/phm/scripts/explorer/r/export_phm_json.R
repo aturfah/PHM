@@ -67,6 +67,17 @@
 ##             0.005) -- mixture posteriors are typically concentrated on a
 ##             handful of components per point, so this keeps the export
 ##             small regardless of how many components were fitted.
+##   threshold Merges whose value is not above this are left out of the
+##             drawn tree, exactly as in PHM's plotPHMv2Dendrogram() (default
+##             0: a merge with value exactly 0 -- no overlap at all -- is
+##             shown as a dashed join above the tree, not at a d* height).
+##   chunk_rows  Points per chunk when computing posteriors (default 10000).
+##             Peak memory for that step is about 3 * chunk_rows * K * 8
+##             bytes, whatever the number of points.
+##
+## Needs only jsonlite; the PHM package itself is not required. The merge
+## tree is read straight from phm2$mergeComps / phm2$mergeValues, with the
+## same leaf order and d* heights as PHM's own constructVisData().
 ##
 ## Alignment: row i of `xy`, `z` and `annotation` must describe the same
 ## observation as row i of `X` -- this function can only check the lengths,
@@ -80,13 +91,13 @@
 ## the points by.
 
 suppressPackageStartupMessages({
-  library(PHM)
   library(jsonlite)
 })
 
 export_phm_json <- function(phm2, X = NULL, xy = NULL, z = NULL, annotation = NULL,
                              annotation_name = NULL, out_path = "phm_export.json",
-                             label = NULL, digits = 4, prob_eps = 0.005) {
+                             label = NULL, digits = 4, prob_eps = 0.005,
+                             threshold = 0, chunk_rows = 10000) {
 
   stopifnot(!is.null(phm2), !is.null(phm2$paramsList))
   K <- length(phm2$paramsList)
@@ -130,7 +141,11 @@ export_phm_json <- function(phm2, X = NULL, xy = NULL, z = NULL, annotation = NU
     annotation <- droplevels(annotation)
   }
 
-  ## ---- posterior probabilities (n x K), only needed if there's a layout to shade ----
+  ## ---- posterior probabilities, only needed if there's a layout to shade ----
+  ## Computed (or, for a supplied z, sparsified) in chunks of `chunk_rows`
+  ## points, so the dense n x K matrix of component densities is never held
+  ## in memory: peak use is about 3 * chunk_rows * K * 8 bytes.
+  compute_z <- FALSE
   if (has_layout && is.null(z)) {
     if (is.null(X)) {
       ## With an annotation the static category panel still has something to
@@ -151,92 +166,145 @@ export_phm_json <- function(phm2, X = NULL, xy = NULL, z = NULL, annotation = NU
         ncol(X), d
       ))
     } else {
-      log_dens <- matrix(-Inf, n, K)
-      for (k in seq_len(K)) {
-        mu_k <- as.vector(phm2$paramsList[[k]]$mean)
-        Sigma_k <- matrix(phm2$paramsList[[k]]$var, d, d)
-        prob_k <- phm2$paramsList[[k]]$prob
-        ch <- tryCatch(chol(Sigma_k), error = function(e) NULL)
-        if (is.null(ch)) next
-        logdet <- 2 * sum(log(diag(ch)))
-        Xc <- sweep(X, 2, mu_k, "-")
-        zz <- t(backsolve(ch, t(Xc), transpose = TRUE))
-        maha <- rowSums(zz^2)
-        log_dens[, k] <- log(prob_k) - 0.5 * d * log(2 * pi) - 0.5 * logdet - 0.5 * maha
-      }
-      m <- apply(log_dens, 1, max)
-      unnorm <- exp(log_dens - m)
-      z <- unnorm / rowSums(unnorm)
+      compute_z <- TRUE
     }
   }
 
-  has_scatter <- has_layout && !is.null(z)
+  has_scatter <- has_layout && (compute_z || !is.null(z))
   has_points <- has_scatter || (has_layout && has_annot)
 
-  ## ---- authoritative leaf order + dendrogram line-segment geometry ----
-  vis <- PHM:::constructVisData(phm2, K = K, scaleHeights = "d*")
-  xlab_order <- as.integer(vis$xlab)          # position (1..K) -> component label
-  pos_of <- setNames(seq_along(xlab_order), xlab_order)
-
-  ## ---- reconstruct the exact merge tree via recoverGroupsv2 ----
-  partitions <- list()
-  for (k in K:1) partitions[[as.character(k)]] <- recoverGroupsv2(phm2, k)
-
-  find_merge <- function(part_hi, part_lo) {
-    for (lo in part_lo) {
-      matches <- Filter(function(hi) all(hi %in% lo), part_hi)
-      if (length(matches) == 2 && identical(sort(unlist(matches)), sort(lo))) return(matches)
+  if (has_points) {
+    ## Rough size of what this export will put in front of a browser: the
+    ## coordinates plus a few sparse posterior entries per point.
+    est_mb <- n * (if (has_scatter) 60 else 20) / 1e6
+    chunk_mb <- 3 * min(chunk_rows, n) * K * 8 / 1e6
+    message(sprintf("exporting %d points x %d components: posterior working memory ~%.0f MB (chunks of %d points); ",
+                    n, K, chunk_mb, min(chunk_rows, n)),
+            sprintf("expected export size ~%.0f MB", est_mb))
+    if (n > 200000) {
+      warning(sprintf(paste("%d points is a lot for a browser page: the export will be roughly %.0f MB",
+                            "and every hover recolors every point. Consider exporting a random subsample",
+                            "(the same rows of X, xy and annotation)."), n, est_mb), call. = FALSE)
     }
-    NULL
   }
 
-  merges <- list()
-  for (k in K:2) {
-    hi <- partitions[[as.character(k)]]
-    lo <- partitions[[as.character(k - 1)]]
-    m <- find_merge(hi, lo)
-    merges[[length(merges) + 1]] <- list(left = m[[1]], right = m[[2]])
+  ## Gaussian log-density constants, with one Cholesky factor per DISTINCT
+  ## covariance (an EEE fit shares a single one across all components).
+  if (compute_z) {
+    params <- phm2$paramsList
+    cov_key <- vapply(params, function(p) paste(signif(as.vector(p$var), 12), collapse = ","), "")
+    cov_id <- match(cov_key, unique(cov_key))
+    chols <- lapply(seq_len(max(cov_id)), function(j) {
+      tryCatch(chol(matrix(params[[which(cov_id == j)[1]]]$var, d, d)), error = function(e) NULL)
+    })
+    log_const <- vapply(seq_len(K), function(k) {
+      R <- chols[[cov_id[k]]]
+      if (is.null(R)) return(-Inf)
+      log(params[[k]]$prob) - 0.5 * d * log(2 * pi) - sum(log(diag(R)))
+    }, 0)
+    white_means <- matrix(NA_real_, d, K)      # R^{-T} mu_k, one column per component
+    for (k in seq_len(K)) {
+      R <- chols[[cov_id[k]]]
+      if (!is.null(R)) white_means[, k] <- backsolve(R, as.vector(params[[k]]$mean), transpose = TRUE)
+    }
   }
-  stopifnot(length(merges) == K - 1)
-  lab <- vis$labels   # one row per merge, same chronological order as `merges`
-
-  ## Heatmap tile colors are NOT precomputed/exported here. plotPHMv2Heatmap()
-  ## colors cell (i,j) purely as a function of the d*-scaled height of the
-  ## merge that first joins i and j -- exactly the `height` every internal
-  ## node already carries below -- so the app derives tile colors from that
-  ## directly, live, for whatever leaf count is currently on screen. That
-  ## avoids ever materializing a K x K color matrix (it would dominate the
-  ## export size for any fit with more than a few dozen components) and
-  ## means the heatmap recolors correctly at any display threshold without
-  ## needing a second export.
+  chunk_posterior <- function(rows) {
+    if (!compute_z) return(as.matrix(z[rows, , drop = FALSE]))
+    Xc <- X[rows, , drop = FALSE]
+    log_dens <- matrix(-Inf, length(rows), K)
+    for (j in seq_along(chols)) {
+      R <- chols[[j]]
+      if (is.null(R)) next
+      comps <- which(cov_id == j)
+      W <- t(backsolve(R, t(Xc), transpose = TRUE))
+      M <- white_means[, comps, drop = FALSE]
+      maha <- outer(rowSums(W^2), colSums(M^2), "+") - 2 * (W %*% M)
+      log_dens[, comps] <- sweep(-0.5 * pmax(maha, 0), 2, log_const[comps], "+")
+    }
+    m <- log_dens[cbind(seq_along(rows), max.col(log_dens, ties.method = "first"))]
+    unnorm <- exp(log_dens - m)
+    unnorm / rowSums(unnorm)
+  }
 
   ## ---- sparse per-point posterior probabilities (only components with
-  ## prob > prob_eps are kept; this is what lets the export stay small even
-  ## for a pooled/ensemble fit with hundreds of components) ----
+  ## prob > prob_eps are kept, largest first; this is what lets the export
+  ## stay small even for a pooled/ensemble fit with thousands of components).
+  ## Each point is a 2-column matrix, written as [[component, prob], ...]. ----
   sparse_z <- NULL
   if (has_scatter) {
     sparse_z <- vector("list", n)
-    for (i in seq_len(n)) {
-      row <- z[i, ]
-      idx <- which(row > prob_eps)
-      ord <- idx[order(-row[idx])]
-      sparse_z[[i]] <- lapply(ord, function(k) list(unname(k), round(row[k], 3)))
+    for (s in seq(1, n, by = chunk_rows)) {
+      rows <- s:min(n, s + chunk_rows - 1)
+      zc <- chunk_posterior(rows)
+      hit <- which(zc > prob_eps, arr.ind = TRUE)
+      p <- zc[hit]
+      o <- order(hit[, 1], -p)
+      hit <- hit[o, , drop = FALSE]; p <- round(p[o], 3)
+      by_row <- split(seq_along(p), factor(hit[, 1], levels = seq_along(rows)))
+      sparse_z[rows] <- lapply(by_row, function(ii) cbind(hit[ii, 2], p[ii]))
     }
+    names(sparse_z) <- NULL
   }
+
+  ## ---- the merge tree, read straight from the fit ----
+  ## PHMv2 records merge K -> K-1, ..., 2 -> 1 in mergeComps[[k]] = c(i, j):
+  ## cluster j (of the k current ones) is folded into cluster i -- exactly
+  ## what PHM::recoverGroupsv2() replays. Leaf order and d* heights follow
+  ## PHM's own constructVisData(): merges whose value is not above
+  ## `threshold` (e.g. exactly 0 -- no overlap at all) are the ones PHM
+  ## leaves out of its dendrogram, drawing the remaining subtrees side by
+  ## side with dashed tops. They are kept here, flagged `disconnected`, with
+  ## no d* height, so the app can draw them the same way.
+  merge_vals <- phm2$mergeValues
+  merge_comps <- phm2$mergeComps
+  if (is.null(merge_comps) || is.null(merge_vals) || length(merge_comps) < K) {
+    stop("the fit has no complete mergeComps/mergeValues -- is it a PHMv2() result?")
+  }
+  if (!identical(phm2$mergeCriterion, "alpha")) {
+    stop("only PHMv2 fits with mergeCriterion = \"alpha\" are supported (heights use PHM's d* scale)")
+  }
+  ## PHM draws merges K..stop_idx: everything from the first merge that is
+  ## not above the threshold upward is left out
+  stop_idx <- suppressWarnings(min(which(merge_vals > threshold)))
+  draw <- if (is.finite(stop_idx)) seq_len(K) >= stop_idx else rep(FALSE, K)
+  draw[1] <- FALSE
+
+  members <- as.list(seq_len(K))            # current clusters, in PHM's slot order
+  subtree <- as.list(seq_len(K))            # nested left/right, for the leaf order
+  base <- rep(0, K)                         # height each current cluster was formed at
+  n_drawn <- sum(draw[2:K])
+  d_heights <- log1p(1 / merge_vals[K:2][seq_len(n_drawn)]) + seq_len(n_drawn) * 1e-6
+  merges <- vector("list", K - 1)
+  for (step in seq_len(K - 1)) {
+    k <- K - step + 1                       # merging k clusters into k - 1
+    ij <- as.integer(unname(merge_comps[[k]]))
+    i <- ij[1]; j <- ij[2]
+    if (draw[k]) {
+      h <- d_heights[step]
+      h <- max(h, base[i] + 1e-6, base[j] + 1e-6)   # never below a child (as PHM does)
+    } else {
+      h <- NA_real_
+    }
+    merges[[step]] <- list(left = members[[i]], right = members[[j]], height = h,
+                           value = merge_vals[k], disconnected = !draw[k])
+    members[[i]] <- c(members[[i]], members[[j]]); members[[j]] <- NULL
+    subtree[[i]] <- list(subtree[[i]], subtree[[j]]); subtree[[j]] <- NULL
+    base[i] <- if (is.na(h)) base[i] else h; base <- base[-j]
+  }
+  flatten <- function(t) if (is.list(t)) c(flatten(t[[1]]), flatten(t[[2]])) else t
+  xlab_order <- as.integer(flatten(subtree[[1]]))   # position (1..K) -> component label
+  pos_of <- setNames(seq_along(xlab_order), xlab_order)
 
   ## ---- build 2K-1 "nodes": K leaves + (K-1) internal merges, in the SAME
   ## full-fidelity form the interactive app already knows how to draw; the
   ## app collapses this down to fewer leaves for display, at render time ----
   nodes <- vector("list", K + (K - 1))
-
   for (pos in seq_len(K)) {
     comp <- xlab_order[pos]
-    nodes[[pos]] <- list(
-      type = "leaf", id = paste0("leaf", comp), members = comp,
-      pos_min = pos, pos_max = pos, height = 0,
-      x = pos, xend = pos, y = 0, yend = 0
-    )
+    nodes[[pos]] <- list(type = "leaf", id = paste0("leaf", comp), members = comp,
+                         pos_min = pos, pos_max = pos, height = 0)
   }
+  max_h <- if (n_drawn > 0) max(vapply(merges, function(m) if (is.na(m$height)) 0 else m$height, 0)) else 1
   for (i in seq_len(K - 1)) {
     mrg <- merges[[i]]
     all_members <- sort(c(mrg$left, mrg$right))
@@ -246,22 +314,26 @@ export_phm_json <- function(phm2, X = NULL, xy = NULL, z = NULL, annotation = NU
       members = all_members,
       left_members = I(mrg$left), right_members = I(mrg$right),
       pos_min = min(positions), pos_max = max(positions),
-      height = lab$y[i],
-      x = lab$x[i], xend = lab$xend[i], y = lab$y[i], yend = lab$yend[i]
+      ## a disconnected merge has no d* height; it gets a placeholder above
+      ## every drawn merge only so that "chronological = ascending height"
+      ## still holds -- the app keeps it out of the height and color scales
+      height = if (mrg$disconnected) ceiling(max_h) + i else mrg$height,
+      ## the raw merge value (alpha-scaled Delta Pmc), as text so values like
+      ## 1e-54 survive the export's fixed decimal rounding
+      value = formatC(mrg$value, format = "g", digits = 4),
+      disconnected = mrg$disconnected
     )
   }
 
-  segs <- as.data.frame(vis$df)[, c("x", "y", "xend", "yend")]
-
   export <- list(
-    meta = list(
-      K = K, mergeCriterion = phm2$mergeCriterion,
+    ## Filter(): an unset label (NULL) is left out instead of written as {}
+    meta = Filter(Negate(is.null), list(
+      K = K, mergeCriterion = phm2$mergeCriterion, threshold = threshold,
       n = if (has_points) n else NULL,
       label = label,
       generatedAt = format(Sys.time(), "%Y-%m-%d %H:%M %Z")
-    ),
+    )),
     xlabOrder = xlab_order,
-    dendroSegments = segs,
     nodes = lapply(nodes, function(nd) { nd$members <- I(nd$members); nd })
   )
   if (has_points) {

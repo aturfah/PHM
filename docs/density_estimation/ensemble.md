@@ -71,5 +71,5 @@ functions (`recoverGroupsv2()`, `recoverPosteriorv2()`,
 browser with
 
 ```sh
-Rscript PHM_Explorer/r/view_in_explorer.R my_run/phm_fit.rds my_run/X.rds
+Rscript PHM_Explorer/r/view_in_explorer.R my_run/phm_fit.rds --scatter=my_run/X.rds
 ```
