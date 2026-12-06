@@ -17,7 +17,7 @@ distanceWeightFunc(
 
 \item{partition}{Partition of observations in X into clusters}
 
-\item{removeSelfDistance}{Whether to count distance to self (i.e., distance to assigned cluster is 0)}
+\item{removeSelfDistance}{Whether to count distance to self (i.e., distance to assigned cluster is 0). Sets self-distance to \code{Inf}.}
 
 \item{scaling}{Factor by which to multiply distances. Larger values places more weight on the assigned cluster.}
 
@@ -27,5 +27,8 @@ distanceWeightFunc(
 Constructs a weighting matrix based on the smallest distance to observations in a cluster.
 }
 \details{
-FILL ME IN
+The weight for an observation to a given cluster is based on its distance to observations in that cluster.
+The distances are aggregated using \code{aggFunc} (e.g., \code{min} for minimum distance, \code{mean} for average distance).
+These distances are then optionally scaled and transformed with a softmax of the negative values to obtain the weights.
+This corresponds to the intuition that smaller distance to a cluster implies larger weight for that cluster.
 }

@@ -2,7 +2,7 @@
 % Please edit documentation in R/densityEstimation.R
 \name{naiveWeightFunc}
 \alias{naiveWeightFunc}
-\title{Naive Cluster Weight Calculation}
+\title{Naive (One-hot) Cluster Weight Calculation}
 \usage{
 naiveWeightFunc(X, partition)
 }

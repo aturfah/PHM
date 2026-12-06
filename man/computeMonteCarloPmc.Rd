@@ -21,7 +21,7 @@ computeMonteCarloPmc(
 
 \item{numCores}{Number of cores to use in parallel::mclapply call. Default is 1.}
 
-\item{verbose}{Boolean whether to print output messages}
+\item{verbose}{Verbosity level for print statements. \code{TRUE}/\code{FALSE} print all or none. See \code{\link[=verbosityPrint]{verbosityPrint()}}.}
 }
 \value{
 Monte Carlo estimate of \eqn{P_{\rm mc}}

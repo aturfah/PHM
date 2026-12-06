@@ -43,5 +43,7 @@ export(recoverPosteriorv2)
 export(thresholdPHM)
 import(mclust)
 importFrom(magrittr,"%>%")
-importFrom(stats,mahalanobis)
-importFrom(stats,rmultinom)
+importFrom(stats,
+  mahalanobis,
+  rmultinom
+)

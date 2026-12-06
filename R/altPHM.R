@@ -13,7 +13,7 @@
 #' @param scaling How to scale \eqn{\Delta P_{\rm mc}} values for the merging process. `alpha` is the default
 #' @param monteCarlo Whether to use monte carlo integration to compute \eqn{\Delta P_{\rm mc}}
 #' @param numCores Number of cores used for \eqn{\Delta P_{\rm mc}} computation
-#' @param verbose Whether to print
+#' @param verbose Verbosity level for print statements. \code{TRUE}/\code{FALSE} print all or none. See [verbosityPrint()].
 #' @param ... Additional parameters passed to [computeMonteCarloDeltaPmcMatrix()] or [computeDeltaPmcMatrix()]
 #' 
 #' @examples 
@@ -56,7 +56,6 @@ PHMv2 <- function(paramsList=NULL,
 
   ## Compute deltaPmc if not provided
   if (is.null(deltaPmc)) {
-    if (verbose) cat("Computing deltaPmc matrix...\n")
     if (monteCarlo) {
       deltaPmc <- computeMonteCarloDeltaPmcMatrix(
         paramsList,
@@ -88,7 +87,7 @@ PHMv2 <- function(paramsList=NULL,
   orig_deltaPmc <- deltaPmc
 
   ## Results
-  if (verbose) cat("Commencing merging procedure\n")
+  verbosityPrint("Running Merging Procedure with", scaling, "deltaPmc criterion", vValue=verbose, vLevel=1)
   while (K > 1) {
     ## Matrix for merging rule
     value_matrix <- 2 * deltaPmc
@@ -117,6 +116,12 @@ PHMv2 <- function(paramsList=NULL,
     i <- max_ind[1, 1]
     j <- max_ind[1, 2]
     max_pmc <- 2 * deltaPmc[i, j]
+    verbosityPrint(
+      paste0("Merge Step ", ncol(orig_deltaPmc) - K + 1, ":"),
+      "Merging Clusters", paste("(", i, ", ", j, ")", sep=""), 
+      "with criterion", max_val,
+      vValue=verbose, vLevel=2)
+
 
     ## Update Pmc Matrix
     row_i <- deltaPmc[i, ]
@@ -150,7 +155,7 @@ PHMv2 <- function(paramsList=NULL,
     K <- K-1
   }
 
-  if (verbose) cat("Complete!\n")
+  verbosityPrint("Complete!", vValue=verbose, vLevel=1)
   list(
     deltaPmc=orig_deltaPmc,
     paramsList=paramsList,

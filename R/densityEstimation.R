@@ -36,7 +36,7 @@
 #'   is `NULL`.
 #' @param overwrite Whether to refit replicates that are already saved.
 #'   Ignored if `saveDir` is `NULL`.
-#' @param verbose Whether to print progress messages.
+#' @param verbose Verbosity level for print statements. \code{TRUE}/\code{FALSE} print all or none. See [verbosityPrint()].
 #' @param ... Further arguments to [fitDensityReplicate()], such as `G`,
 #'   `modelNames`, `GStep`, `GMax` and `stage2Init`.
 #'
@@ -123,17 +123,49 @@ globalDensityEstimation <- function(X,
 
 #' Localized (Ensemble) Density Estimation
 #'
-#' @description EEP
+#' @description 
+#' Fits `M` Gaussian mixture models, each to a (sub)sample of `X`, and pools
+#' their components into one mixture density, returned as a component list
+#' ready for [PHMv2()]. Unlike [globalDensityEstimation()] which fits a GMM directoy
+#' to the data, this method first partitions the data into clusters and estimates each cluster-specific density
+#' using a weighted EM procedure.
 #'
-#' @details FILL ME IN
+#' @details 
+#' Each replicate draws `round(rho * nrow(X))` rows (or `subsampleSize`
+#' rows), without replacement unless `replace = TRUE`, and selects a model
+#' and number of components by BIC. The subsample is partitioned using \code{partitionFunc}
+#' and cluster assignment weights are calculated using \code{weightFunc}. 
+#' 
+#' We use a weighted EM procedure to perform density estimation, and aggregate the cluster-specific
+#' densities into an overall mixture model. The `M` replicates are pooled with equal weights, so
+#' each contributes `1/M` of the total probability.
+#'
+#' With `saveDir` set, each replicate's result is saved there and reused on
+#' later calls with the same `prefix`, subsample size and replicate index,
+#' unless `overwrite = TRUE`.
 #' 
 #' @inheritParams globalDensityEstimation
-#' @param partitionFunc Function taking input matrix X as input and returning a vector of partition labels.
-#' @param partitionFuncParams List of parameters to be passed to partitionFunc.
-#' @param weightFunc Function that acceps input matrix X and cluster vector as inputs, returns an NxK weight matrix.
-#' @param weightFuncParams List of parameters to be passed to weightFunc.
+#' @param partitionFunc Function taking input matrix `X`` and `seed` as input and returning a vector of partition labels.
+#' @param partitionFuncParams List of additional parameters to be passed to partitionFunc.
+#' @param weightFunc Function that accepts input matrix `X` and cluster vector as inputs, returns an NxK weight matrix.
+#' @param weightFuncParams List of additional parameters to be passed to weightFunc.
 #' @param weightThreshold For weighted GMM, ignore observations with weight below this value.
 #' @param preserveClusters Whether to keep the components for a partition together or to treat them separately
+#' 
+#' @examples
+#' set.seed(1)
+#' partitionFunc <- function(X, K=10, seed=1) {
+#'   set.seed(seed)
+#'   part <- kmeans(X, K)
+#'   part$cluster
+#' }
+#' data("double_ring", package="PHM")
+#' 
+#' params <- localizedDensityEstimation(double_ring,
+#'                            partitionFunc=partitionFunc, 
+#'                            weightFunc=naiveWeightFunc, 
+#'                            M=2,
+#'                            modelNames="VVV")
 #' 
 #' @export 
 localizedDensityEstimation <- function(X,
@@ -147,7 +179,7 @@ localizedDensityEstimation <- function(X,
                                        rho=NULL,
                                        subsampleSize=NULL,
                                        replace=F,
-                                       seeds=1:M,
+                                       seeds=phmSeeds(1000, M),
                                        numCores=1,
                                        saveDir=NULL,
                                        prefix="global",
@@ -300,8 +332,7 @@ localizedDensityEstimation <- function(X,
 ###########################################
 
 
-
-#' Naive Cluster Weight Calculation
+#' Naive (One-hot) Cluster Weight Calculation
 #'
 #' @description Constructs a one-hot weight matrix based on cluster assignments.
 #'
@@ -324,10 +355,13 @@ naiveWeightFunc <- function(X, partition) {
 #'
 #' @description Constructs a weighting matrix based on the smallest distance to observations in a cluster.
 #'
-#' @details FILL ME IN
+#' @details The weight for an observation to a given cluster is based on its distance to observations in that cluster.
+#' The distances are aggregated using `aggFunc` (e.g., `min` for minimum distance, `mean` for average distance).
+#' These distances are then optionally scaled and transformed with a softmax of the negative values to obtain the weights.
+#' This corresponds to the intuition that smaller distance to a cluster implies larger weight for that cluster.
 #' 
 #' @inheritParams naiveWeightFunc
-#' @param removeSelfDistance Whether to count distance to self (i.e., distance to assigned cluster is 0)
+#' @param removeSelfDistance Whether to count distance to self (i.e., distance to assigned cluster is 0). Sets self-distance to `Inf`.
 #' @param scaling Factor by which to multiply distances. Larger values places more weight on the assigned cluster.
 #' @param aggFunc Function to aggregate distances from the observation to the cluster. Default is min (minimum distance used).
 #' 
@@ -339,7 +373,7 @@ distanceWeightFunc <- function(X, partition, removeSelfDistance=F, scaling=1, ag
   K <- length(unique_clusters)
   row_sq <- rowSums(X^2)
   
-  ## Get minimum cluster distance
+  ## Get observation-cluster distance
   dist_to_clust <- matrix(0, nrow = N, ncol = K)
   for (k_idx in seq_along(unique_clusters)) {
     k <- unique_clusters[k_idx]
@@ -502,10 +536,6 @@ plotDensity2D <- function(paramsList,
 }
 
 
-##########################################################
-### Old Density Estimation Functions; to be Deprecated ###
-##########################################################
-
 #' Construct \eqn{P_{\rm{mc}}} parameter list from `Mclust` output
 #'
 #' @description
@@ -569,6 +599,11 @@ constructPmcParamsMclust <- function(mclustObj, singleElement=F) {
   }
   return(output)
 }
+
+##########################################################
+### Old Density Estimation Functions; to be Deprecated ###
+##########################################################
+
 
 #' Construct \eqn{P_{\rm{mc}}} parameter list from a partition
 #'
@@ -708,9 +743,7 @@ constructPmcParamsWeightedPartition <- function(partition, data, weights=NULL, t
 
 #' Ensemble density estimation via Mclust
 #'
-#' @description EEP
-#'
-#' @details FILL ME IN
+#' @description Note this function has been deprecated, please use [globalDensityEstimation()] instead.
 #'
 #' @param data Numeric matrix for data
 #' @param G Number of components for each ensembled model
@@ -936,9 +969,7 @@ constructPmcParamsLocalizedEnsemble <- function(data,
 
 #' Ensemble weighted density estimation for partitions
 #'
-#' @description EEP
-#'
-#' @details PEW
+#' @description Note: This functions has been deprecated, use [localizedDensityEstimation()]
 #'
 #' @inheritParams constructPmcParamsWeightedPartition
 #' @param replicates Number of replicates over which to be ensembled

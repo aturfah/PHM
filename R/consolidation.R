@@ -1,14 +1,6 @@
-#' Pairwise \eqn{P_{\rm{mc}}} Matrix computation
-#'
-#' @description TODO: FILL ME IN
-#'
-#' @param paramsList List containing lists with each component GMM parameters. See `generateDistbnFunc` for format of components.
-#' @param mc Boolean whether to compute \eqn{P_{\rm mc}} with Monte Carlo integration or cubature integration
-#' @param ... Additional parameters passed to [computePmc()] or [computeMonteCarloPmc()]
-#'
-#' @return \eqn{K \times K} matrix with Pairwise \eqn{P_{\rm{mc}}} values for each pair of clusters
-#'
+#' @noRd 
 computePairwisePmcMatrixOLD <- function(paramsList, mc=T, ...) {
+  stop("")
   K <- length(paramsList)
   output <- matrix(0, K, K)
   for (i in 1:K) {
@@ -44,7 +36,7 @@ computePairwisePmcMatrixOLD <- function(paramsList, mc=T, ...) {
 #' @param numCores Number of cores for computations
 #' @param equalProbs Whether to ignore prior weights for each component (i.e., Pmc based solely on mean/variance)
 #' @param threshold Pmc threshold for Pairwise Pmc, all values below threshold are treated as 0
-#' @param verbose Whether to print progress messages
+#' @param verbose Verbosity level for progress messages. Integer values expected; `T/F` print all or no messages.
 #' @param thresholdTol Tolerance for the search over pairs: the search for the pair whose \eqn{P_{\rm{mc}}} is closest to `threshold` stops once it is within this distance
 #'
 #' @return \eqn{K \times K} matrix with Pairwise \eqn{P_{\rm{mc}}} values for each pair of clusters
