@@ -13,7 +13,7 @@
 #' @param mcSamples Numeric for number of MC samples to use to approximate the integral.
 #' @param batchSize Numeric for the observations to assign to each core. Helps with memory concerns. Default `mcSamples`.
 #' @param numCores Number of cores to use in parallel::mclapply call. Default is 1.
-#' @param verbose Boolean whether to print output messages
+#' @param verbose Verbosity level for print statements. \code{TRUE}/\code{FALSE} print all or none. See [verbosityPrint()].
 #'
 #' @examples
 #' set.seed(1)
@@ -68,11 +68,12 @@ computeMonteCarloPmc <- function(paramsList, mcSamples=1e5, batchSize=mcSamples,
 #' @return \eqn{K \times K} matrix with each pair of clusters' \eqn{\Delta P_{\rm{mc}}} value.
 #' @export
 computeMonteCarloDeltaPmcMatrix <- function(paramsList, mcSamples=1e6, batchSize=mcSamples, numCores=1, verbose=F) {
+  verbosityPrint("Computing Monte Carlo deltaPmc matrix with", mcSamples, "samples", vValue=verbose, vLevel=1)
   K <- length(paramsList)
 
   post_mat <- posteriorMatrixMCPmc(paramsList, mcSamples, batchSize, numCores, verbose)
 
-  if (verbose) cat("Evaluating Integral\n")
+  verbosityPrint("Evaluating Integral", vValue=verbose, vLevel=2)
   output <- crossprod(post_mat) / mcSamples
   diag(output) <- 0
 

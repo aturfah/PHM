@@ -132,16 +132,22 @@ parallelApply <- function(X, FUN, numCores, ...) {
   res
 }
 
-posteriorMatrixMCPmc <- function(paramsList, mcSamples, batchSize, numCores, verbose) {
+posteriorMatrixMCPmc <- function(paramsList, mcSamples, batchSize, numCores, verbose, verbosityIndentLevel=1) {
   num_batches <- ceiling(mcSamples / batchSize)
   applyFunc <- lapply
   if (numCores > 1) applyFunc <- function(x, func) parallelApply(x, func, numCores)
 
-  if (verbose) cat("Drawing MC Samples\n")
+  verbosityPrint("Drawing MC Samples",
+                   vValue=verbose, 
+                   vLevel=2, 
+                   indentLevel=verbosityIndentLevel)
   mc_obs <- sampleMixture(paramsList, mcSamples)
   if (is.null(dim(mc_obs))) mc_obs <- matrix(mc_obs, ncol=1)
 
-  if (verbose) cat("Computing MC Posterior Matrix\n")
+  verbosityPrint("Computing MC Posterior Matrix",
+                   vValue=verbose, 
+                   vLevel=2, 
+                   indentLevel=verbosityIndentLevel)
   if (num_batches == 1) {
     post_mat <- computePosteriorProbMatrix(paramsList, mc_obs)
   } else {
@@ -157,7 +163,10 @@ posteriorMatrixMCPmc <- function(paramsList, mcSamples, batchSize, numCores, ver
     temp <- applyFunc(chunked_matrix, function(submat) {
       computePosteriorProbMatrix(paramsList, submat)
     })
-    if (verbose) cat("Consolidating chunked matrix\n")
+    verbosityPrint("Consolidating chunked matrix",
+                  vValue=verbose, 
+                  vLevel=2, 
+                  indentLevel=verbosityIndentLevel)
     post_mat <- do.call(rbind, temp)
   }
 
