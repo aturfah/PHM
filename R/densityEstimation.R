@@ -36,7 +36,7 @@
 #'   is `NULL`.
 #' @param overwrite Whether to refit replicates that are already saved.
 #'   Ignored if `saveDir` is `NULL`.
-#' @param verbose Verbosity level for print statements. Lower level results in fewer messages. \code{TRUE} or \code{FALSE} print all or no messages, respectively.
+#' @param verbose Verbosity level for print statements. \code{TRUE}/\code{FALSE} print all or none. See [verbosityPrint()].
 #' @param ... Further arguments to [fitDensityReplicate()], such as `G`,
 #'   `modelNames`, `GStep`, `GMax` and `stage2Init`.
 #'

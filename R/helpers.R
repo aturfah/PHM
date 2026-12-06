@@ -4,6 +4,12 @@
 #'
 #' @description Prints the provided text (using \code{cat()}) with a new line if \code{vValue} is not smaller than
 #'   \code{vLevel}. \code{TRUE} always prints; \code{FALSE} never prints.
+#' 
+#' @details 
+#' Allows finer-tuned control of how much output is produced. 
+#' For example, `vLevel=1` is used for top-level messages, and will print unless a value of `FALSE` is provided.
+#' Alternatively, a message with `vLevel=Inf` would effectively only execute if `TRUE` is provided.
+#' This is useful to keep debug messages hidden from users but still accessible without modifying source doe.
 #'
 #' @param ... Arguments passed to [cat()]. The indent is prepended directly to
 #'   the first argument with no separator.
