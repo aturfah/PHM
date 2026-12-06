@@ -285,9 +285,9 @@ computeDeltaPmcMatrix <- function(paramsList, integralControl=list()) {
 }
 
 
-#' Decompose cluster solutions
+#' Flatten Mixture of Mixture Distributions
 #'
-#' @description TODO: FILL ME IN
+#' @description Takes `paramsList` arguments where components are themselves mixture distributions, and splits apart components corresponding to already merged clusters. This can be with the cluster-specific distributions obtained from running [localizedDensityEstimation()] with `preserveClusters=T`.
 #'
 #' @param paramsList List containing lists with each component GMM parameters. See `generateDistbnFunc` for format of components.
 #'
