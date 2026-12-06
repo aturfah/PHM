@@ -27,7 +27,7 @@ computePairwisePmcMatrix(
 
 \item{equalProbs}{Whether to ignore prior weights for each component (i.e., Pmc based solely on mean/variance)}
 
-\item{verbose}{Whether to print progress messages}
+\item{verbose}{Verbosity level for progress messages. Integer values expected; \code{T/F} print all or no messages.}
 }
 \value{
 \eqn{K \times K} matrix with Pairwise \eqn{P_{\rm{mc}}} values for each pair of clusters

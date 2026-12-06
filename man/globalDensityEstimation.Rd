@@ -46,7 +46,7 @@ is \code{NULL}.}
 \item{overwrite}{Whether to refit replicates that are already saved.
 Ignored if \code{saveDir} is \code{NULL}.}
 
-\item{verbose}{Verbosity level for print statements. Lower level results in fewer messages. \code{TRUE} or \code{FALSE} print all or no messages, respectively.}
+\item{verbose}{Verbosity level for print statements. \code{TRUE}/\code{FALSE} print all or none. See \code{\link[=verbosityPrint]{verbosityPrint()}}.}
 
 \item{...}{Further arguments to \code{\link[=fitDensityReplicate]{fitDensityReplicate()}}, such as \code{G},
 \code{modelNames}, \code{GStep}, \code{GMax} and \code{stage2Init}.}

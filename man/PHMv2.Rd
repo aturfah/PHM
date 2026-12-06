@@ -25,7 +25,7 @@ PHMv2(
 
 \item{numCores}{Number of cores used for \eqn{\Delta P_{\rm mc}} computation}
 
-\item{verbose}{Whether to print}
+\item{verbose}{Verbosity level for print statements. \code{TRUE}/\code{FALSE} print all or none. See \code{\link[=verbosityPrint]{verbosityPrint()}}.}
 
 \item{...}{Additional parameters passed to \code{\link[=computeMonteCarloDeltaPmcMatrix]{computeMonteCarloDeltaPmcMatrix()}} or \code{\link[=computeDeltaPmcMatrix]{computeDeltaPmcMatrix()}}}
 }
