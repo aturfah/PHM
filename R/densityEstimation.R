@@ -536,10 +536,6 @@ plotDensity2D <- function(paramsList,
 }
 
 
-##########################################################
-### Old Density Estimation Functions; to be Deprecated ###
-##########################################################
-
 #' Construct \eqn{P_{\rm{mc}}} parameter list from `Mclust` output
 #'
 #' @description
@@ -603,6 +599,11 @@ constructPmcParamsMclust <- function(mclustObj, singleElement=F) {
   }
   return(output)
 }
+
+##########################################################
+### Old Density Estimation Functions; to be Deprecated ###
+##########################################################
+
 
 #' Construct \eqn{P_{\rm{mc}}} parameter list from a partition
 #'
@@ -742,9 +743,7 @@ constructPmcParamsWeightedPartition <- function(partition, data, weights=NULL, t
 
 #' Ensemble density estimation via Mclust
 #'
-#' @description EEP
-#'
-#' @details FILL ME IN
+#' @description Note this function has been deprecated, please use [globalDensityEstimation()] instead.
 #'
 #' @param data Numeric matrix for data
 #' @param G Number of components for each ensembled model
@@ -970,9 +969,7 @@ constructPmcParamsLocalizedEnsemble <- function(data,
 
 #' Ensemble weighted density estimation for partitions
 #'
-#' @description EEP
-#'
-#' @details PEW
+#' @description Note: This functions has been deprecated, use [localizedDensityEstimation()]
 #'
 #' @inheritParams constructPmcParamsWeightedPartition
 #' @param replicates Number of replicates over which to be ensembled
