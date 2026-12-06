@@ -12,6 +12,7 @@ Implements the Distinguishability Criterion and PHM algorithms.
 
 Authors:
 \itemize{
+  \item Ali Turfah \email{aturfah@umich.edu} (\href{https://orcid.org/0009-0004-4762-9671}{ORCID})
   \item Xiaoquan Wen \email{xqwen@umich.edu} (\href{https://orcid.org/0000-0001-8990-2737}{ORCID})
 }
 

@@ -16,7 +16,7 @@ localizedDensityEstimation(
   rho = NULL,
   subsampleSize = NULL,
   replace = F,
-  seeds = 1:M,
+  seeds = phmSeeds(1000, M),
   numCores = 1,
   saveDir = NULL,
   prefix = "global",
@@ -28,13 +28,13 @@ localizedDensityEstimation(
 \arguments{
 \item{X}{Numeric data matrix (\eqn{N \times D}).}
 
-\item{partitionFunc}{Function taking input matrix X as input and returning a vector of partition labels.}
+\item{partitionFunc}{Function taking input matrix \verb{X`` and }seed` as input and returning a vector of partition labels.}
 
-\item{partitionFuncParams}{List of parameters to be passed to partitionFunc.}
+\item{partitionFuncParams}{List of additional parameters to be passed to partitionFunc.}
 
-\item{weightFunc}{Function that acceps input matrix X and cluster vector as inputs, returns an NxK weight matrix.}
+\item{weightFunc}{Function that accepts input matrix \code{X} and cluster vector as inputs, returns an NxK weight matrix.}
 
-\item{weightFuncParams}{List of parameters to be passed to weightFunc.}
+\item{weightFuncParams}{List of additional parameters to be passed to weightFunc.}
 
 \item{weightThreshold}{For weighted GMM, ignore observations with weight below this value.}
 
@@ -64,14 +64,45 @@ is \code{NULL}.}
 \item{overwrite}{Whether to refit replicates that are already saved.
 Ignored if \code{saveDir} is \code{NULL}.}
 
-\item{verbose}{Whether to print progress messages.}
+\item{verbose}{Verbosity level for print statements. Lower level results in fewer messages. \code{TRUE} or \code{FALSE} print all or no messages, respectively.}
 
 \item{...}{Further arguments to \code{\link[=fitDensityReplicate]{fitDensityReplicate()}}, such as \code{G},
 \code{modelNames}, \code{GStep}, \code{GMax} and \code{stage2Init}.}
 }
 \description{
-EEP
+Fits \code{M} Gaussian mixture models, each to a (sub)sample of \code{X}, and pools
+their components into one mixture density, returned as a component list
+ready for \code{\link[=PHMv2]{PHMv2()}}. Unlike \code{\link[=globalDensityEstimation]{globalDensityEstimation()}} which fits a GMM directoy
+to the data, this method first partitions the data into clusters and estimates each cluster-specific density
+using a weighted EM procedure.
 }
 \details{
-FILL ME IN
+Each replicate draws \code{round(rho * nrow(X))} rows (or \code{subsampleSize}
+rows), without replacement unless \code{replace = TRUE}, and selects a model
+and number of components by BIC. The subsample is partitioned using \code{partitionFunc}
+and cluster assignment weights are calculated using \code{weightFunc}.
+
+We use a weighted EM procedure to perform density estimation, and aggregate the cluster-specific
+densities into an overall mixture model. The \code{M} replicates are pooled with equal weights, so
+each contributes \code{1/M} of the total probability.
+
+With \code{saveDir} set, each replicate's result is saved there and reused on
+later calls with the same \code{prefix}, subsample size and replicate index,
+unless \code{overwrite = TRUE}.
+}
+\examples{
+set.seed(1)
+partitionFunc <- function(X, K=10, seed=1) {
+  set.seed(seed)
+  part <- kmeans(X, K)
+  part$cluster
+}
+data("double_ring", package="PHM")
+
+params <- localizedDensityEstimation(double_ring,
+                           partitionFunc=partitionFunc, 
+                           weightFunc=naiveWeightFunc, 
+                           M=2,
+                           modelNames="VVV")
+
 }
