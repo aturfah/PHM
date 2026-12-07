@@ -94,18 +94,14 @@ computePairwisePmcMatrix <- function(paramsList, mcSamples, numCores=1, threshol
   })
   if (verbose) cat("Mahalanobis Complete:", elapsed_dist[3], "secs\n")
 
-
   if (verbose) cat("Search Beginning\n")
   elapsed_search <- system.time({
-    pmc <- 0
-    lbound <- nrow(mat)
-    ubound <- 1
-    index <- lbound
-    delta <- threshold
+    lo <- 0
+    hi <- nrow(mat) + 1
+    cutoff <- if (threshold == 0) nrow(mat) else NA
 
-    while(abs(delta) > thresholdTol && threshold != 0) {
-      prev_index <- index
-      index <- ceiling((lbound + ubound) / 2)
+    while (is.na(cutoff) && hi - lo > 1) {
+      index <- (lo + hi) %/% 2
       vals <- mat[index, ]
 
       par_i <- paramsList[[as.numeric(vals[1])]]
@@ -117,21 +113,22 @@ computePairwisePmcMatrix <- function(paramsList, mcSamples, numCores=1, threshol
 
       pmc <- computeMonteCarloPmc(list(par_i, par_j), mcSamples)
       delta <- threshold - pmc
-      if (verbose) cat("\tIndex:", 
-                        stringr::str_pad(index, ceiling(log10(nrow(mat))), "left"),
-                        "| Pmc (delta):", round(pmc, display_digits),
-                        "(",round(delta, display_digits), ")", "\n")
+      if (verbose) cat("\tIndex:",
+                       stringr::str_pad(index, ceiling(log10(nrow(mat))), "left"),
+                       "| Pmc (delta):", round(pmc, display_digits),
+                       "(", round(delta, display_digits), ")", "\n")
 
-      if (index == 1) break
-
-      if (delta > 0) {
-        lbound <- index
-      } else (
-        ubound <- index
-      )
+      if (abs(delta) <= thresholdTol) {
+        cutoff <- index
+      } else if (delta > 0) {
+        hi <- index
+      } else {
+        lo <- index
+      }
     }
+    if (is.na(cutoff)) cutoff <- lo
   })
-  prev_index <- index
+  prev_index <- cutoff
 
   if (verbose) cat("Search complete:", elapsed_search[3], "secs\n")
   if (verbose) cat("\tSearch Index:", prev_index, "/", nrow(mat), "\n")
@@ -189,18 +186,34 @@ computePairwisePmcMatrix <- function(paramsList, mcSamples, numCores=1, threshol
   )
 }
 
+
 #' Consolidate redundant components
 #'
-#' @description TODO: FILL ME IN
+#' @description
+#' Merge components whose pairwise \eqn{P_{\rm mc}} exceeds `threshold` into single Gaussian components.
 #'
-#' @param paramsList List containing lists with each component GMM parameters. See `generateDistbnFunc` for format of components.
-#' @param pmcMatrix Pairwise Pmc matrix
-#' @param threshold Pmc threshold for component consolidation. Any pairs of components with Pmc > threshold will be combined.
+#' @details
+#' Merging is transitive. If elements \eqn{(i, j)} and \eqn{(j, k)} of `pmcMatrix` both exceed `threshold`, components
+#' \eqn{i, j, k} are merged into one, even if \eqn{(i, k)} does not exceed it. The groups are the connected
+#' components of the graph with an edge wherever `pmcMatrix > threshold`.
 #'
-#' @return List of parameters with redundant components consolidated inso a single component.
+#' Each group is replaced by one Gaussian with
+#' \itemize{
+#'   \item `prob`: the sum of the group's weights
+#'   \item `mean`: the weight-averaged mean
+#'   \item `var`: the weight-averaged covariance
+#'   \item `class`: the group's class labels joined with `"|"`
+#' }
+#' Components must be single Gaussians.
+#'
+#' @param paramsList List containing lists with each component GMM parameters. Each component must be a single Gaussian. See `generateDistbnFunc` for format of components.
+#' @param pmcMatrix \eqn{K \times K} pairwise \eqn{P_{\rm mc}} matrix, e.g. the `mat` element from [computePairwisePmcMatrix()].
+#' @param threshold \eqn{P_{\rm mc}} threshold for component consolidation. Any pairs of components with \eqn{P_{\rm mc}} > threshold will be combined. Default is 0.45.
+#'
+#' @return List of component parameters in the same format as `paramsList`. Merged components come first, followed by the unmerged components in their original order.
 #'
 #' @export
-consolidateParams <- function(paramsList, pmcMatrix, threshold) {
+consolidateParams <- function(paramsList, pmcMatrix, threshold=0.45) {
   merge_components <- list()
   for (i in 1:nrow(pmcMatrix)) {
     for (j in i:nrow(pmcMatrix)) {
