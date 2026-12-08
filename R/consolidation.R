@@ -32,17 +32,23 @@ computePairwisePmcMatrixOLD <- function(paramsList, mc=T, ...) {
 #' @description TODO: FILL ME IN
 #'
 #' @param paramsList List containing lists with each component GMM parameters. See `generateDistbnFunc` for format of components.
-#' @param mcSamples Monte Carlo Samples for Pmc calculation
-#' @param numCores Number of cores for computations
-#' @param equalProbs Whether to ignore prior weights for each component (i.e., Pmc based solely on mean/variance)
-#' @param threshold Pmc threshold for Pairwise Pmc, all values below threshold are treated as 0
+#' @param mcSamples Monte Carlo Samples for Pmc calculation. Default is `1e4`.
+#' @param numCores Number of cores for computations.
+#' @param equalProbs Whether to ignore prior weights for each component (i.e., Pmc based solely on mean/variance).
+#' @param threshold Pmc threshold for Pairwise Pmc, all values below threshold are treated as 0.
 #' @param verbose Verbosity level for print statements. \code{TRUE}/\code{FALSE} print all or none. See [verbosityPrint()].
 #' @param thresholdTol Tolerance for the search over pairs: the search for the pair whose \eqn{P_{\rm{mc}}} is closest to `threshold` stops once it is within this distance
 #'
 #' @return \eqn{K \times K} matrix with Pairwise \eqn{P_{\rm{mc}}} values for each pair of clusters
 #'
 #' @export
-computePairwisePmcMatrix <- function(paramsList, mcSamples, numCores=1, threshold=0, thresholdTol=1e-2, equalProbs=F, verbose=T) {
+computePairwisePmcMatrix <- function(paramsList,
+                                     mcSamples=1e4,
+                                     numCores=1, 
+                                     threshold=0, 
+                                     thresholdTol=1e-2, 
+                                     equalProbs=T, 
+                                     verbose=T) {
   K <- length(paramsList)
   mat <- expand.grid(i=1:K, j=1:K)
   mat <- mat[which(mat[, 1] > mat[, 2]), , drop=F]
@@ -62,7 +68,7 @@ computePairwisePmcMatrix <- function(paramsList, mcSamples, numCores=1, threshol
     }
   }
 
-  if (verbose) cat("Mahalanobis Beginning\r")
+  verbosityPrint("Beginning Distance Calculation", vValue=verbose, vLevel=1)
   elapsed_dist <- system.time({
     dist_vals <- apply_func(1:nrow(mat), function(idx) {
       v <- mat[idx, ]
@@ -92,9 +98,11 @@ computePairwisePmcMatrix <- function(paramsList, mcSamples, numCores=1, threshol
     mat$dist <- dist_vals
     mat <- mat[dist_order, ]
   })
-  if (verbose) cat("Mahalanobis Complete:", elapsed_dist[3], "secs\n")
+  verbosityPrint("Distance Calculation Complete", elapsed_dist[3], "s" vValue=verbose, vLevel=1)
 
-  if (verbose) cat("Search Beginning\n")
+  verbosityPrint("Beginning Search:", 
+                 nrow(mat), "pairs",
+                 vValue=verbose, vLevel=1)
   elapsed_search <- system.time({
     lo <- 0
     hi <- nrow(mat) + 1
@@ -130,9 +138,16 @@ computePairwisePmcMatrix <- function(paramsList, mcSamples, numCores=1, threshol
   })
   prev_index <- cutoff
 
-  if (verbose) cat("Search complete:", elapsed_search[3], "secs\n")
-  if (verbose) cat("\tSearch Index:", prev_index, "/", nrow(mat), "\n")
+  verbosityPrint("Search Complete", elapsed_search[3], "s", vValue=verbose, vLevel=1)
+  verbosityPrint("Search Index", prev_index, "/", nrow(mat), vValue=verbose, vLevel=2)
 
+  used <- sort(unique(c(mat$i, mat$j)))
+  mc_draws <- vector("list", K)
+  verbosityPrint("Beginning Sampling:", mcSamples, "x", length(used), "components", vValue=verbose, vLevel=1)
+  elapsed_sample <- system.time({
+    mc_draws[used] <- apply_func(paramsList[used], function(pars)
+      mvtnorm::rmvnorm(mcSamples, mean=pars$mean, sigma=as.matrix(pars$var[, , 1])))
+  })
   elapsed_sample <- system.time({
     mc_draws <- apply_func(paramsList, function(pars) {
       mvtnorm::rmvnorm(mcSamples,
@@ -140,9 +155,9 @@ computePairwisePmcMatrix <- function(paramsList, mcSamples, numCores=1, threshol
               sigma=pars$var[, , 1])
     })
   })
-  if (verbose) cat("Sampling Complete:", elapsed_sample[3], "secs\n")
+  verbosityPrint("Sampling Complete:", elapsed_sample[3], "s", vValue=verbose, vLevel=1)
 
-  if (verbose) cat("Evaluation Beginning\r")
+  verbosityPrint("Pmc Evaluation Beginning", vValue=verbose, vLevel=1)
   pmcMat <- matrix(0, nrow=K, ncol=K)
   elapsed_eval <- system.time({
     tmp <- apply_func(1:prev_index, function(index) {
@@ -172,9 +187,9 @@ computePairwisePmcMatrix <- function(paramsList, mcSamples, numCores=1, threshol
       pmcMat[tmp[[idx]]$j, tmp[[idx]]$i] <- tmp[[idx]]$pmc
     }
   })
-  if (verbose) cat("Evaluation Complete:", elapsed_eval[3], "secs\n")
+  verbosityPrint("Pmc Evaluation Complete:", elapsed_eval[3], "s", vValue=verbose, vLevel=1)
   elapsed_total <- elapsed_sample[3] + elapsed_eval[3] + elapsed_dist[3] + elapsed_search[3]
-  if (verbose) cat("Mission Complete:", elapsed_total, "secs\n")
+  verbosityPrint("Mission Complete:", elapsed_total, "s", vValue=verbose, vLevel=1)
 
   list(
     mat=pmcMat,
