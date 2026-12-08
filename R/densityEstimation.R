@@ -412,127 +412,205 @@ distanceWeightFunc <- function(X, partition, removeSelfDistance=F, scaling=1, ag
 }
 
 
+#' Plot 2D Mixture Densities
+#'
+#' Draws contour lines for the 2D Gaussian mixture densities in a PHM
+#' \code{paramsList}, one set of contours per cluster. You can also overlay the
+#' observed data, colored by a partition.
+#'
+#' Each cluster's density is evaluated on a regular grid as
+#' \eqn{\sum_k \pi_k \, \phi(x; \mu_k, \Sigma_k)}, using that cluster's
+#' components. The weights are not renormalized within a cluster, so contour
+#' heights are on the scale of the full mixture.
+#'
+#' @param paramsList A list of clusters in standard PHM form. Each element
+#'   needs \code{prob} (length-\eqn{K} vector of mixture weights), \code{mean}
+#'   (\eqn{2 \times K} matrix; a length-2 vector is accepted when
+#'   \eqn{K = 1}) and \code{var} (\eqn{2 \times 2 \times K} array; a
+#'   \eqn{2 \times 2} matrix is accepted when \eqn{K = 1}). An optional
+#'   \code{class} element labels the cluster; if it is missing, the list index
+#'   is used.
+#' @param X Optional \eqn{n \times 2} matrix or data frame of observations to
+#'   draw as points.
+#' @param partition Optional vector of length \code{nrow(X)} giving each
+#'   observation's group. It is converted to a factor and used to color the
+#'   points. If \code{NULL}, all points get the first color.
+#' @param colors Character vector of colors. Used for the points and, when
+#'   \code{colorDensity = TRUE}, for the contours. Defaults to the 12-color
+#'   \code{RColorBrewer} "Paired" palette.
+#' @param xlim,ylim Length-2 numeric vectors giving the plot window, which is
+#'   also the region where densities are evaluated. If \code{NULL}, each is
+#'   taken from the range of \code{X}, padded by \code{margin}. Both are
+#'   required when \code{X} is \code{NULL}.
+#' @param margin Fraction of the data range added to each side when
+#'   \code{xlim}/\code{ylim} are computed from \code{X}. Default \code{0.1}.
+#' @param gridResolution Number of grid points per axis. The density is
+#'   evaluated at \code{gridResolution^2} points per cluster, so the cost grows
+#'   quadratically. Default \code{200}.
+#' @param densityLevels Numeric vector of density values at which to draw
+#'   contours. These are absolute density heights, so suitable values depend
+#'   on the scale of the data (see Failure cases).
+#' @param densityLevelWidth Line width of the contours. Default \code{0.5}.
+#' @param colorDensity Logical. If \code{TRUE}, each cluster's contours get a
+#'   color from \code{colors}; otherwise all contours are black.
+#' @param textSize Base text size passed to \code{ggplot2::element_text()}.
+#' @param legendPosition Passed to \code{ggplot2::theme(legend.position = )};
+#'   default \code{"none"}.
+#'
+#' @return A \code{ggplot} object.
+#'
+#' @section Failure cases:
+#' \strong{Errors}
+#' \itemize{
+#'   \item \code{paramsList} has duplicated \code{class} labels.
+#'   \item \code{X} does not have exactly 2 columns.
+#'   \item \code{partition} does not have length \code{nrow(X)}.
+#'   \item \code{X} is \code{NULL} and either \code{xlim} or \code{ylim} is
+#'     missing.
+#'   \item A cluster's \code{mean} or \code{var} has the wrong shape, or a
+#'     covariance matrix is not symmetric positive definite. The error then
+#'     comes from \code{mvtnorm::dmvnorm()}.
+#' }
+#' \strong{Warnings}
+#' \itemize{
+#'   \item \code{partition} has more levels than \code{colors}. A warning is
+#'     issued, and printing the plot will then fail in
+#'     \code{scale_color_manual()} ("Insufficient values in manual scale").
+#'     Supply a longer \code{colors} vector.
+#'   \item \code{colorDensity = TRUE} but there are more clusters than
+#'     \code{colors}. A warning is issued, and the contours are drawn in black.
+#' }
+#' \strong{Silent problems}
+#' \itemize{
+#'   \item If no value in \code{densityLevels} is reached by a cluster's
+#'     density, that cluster draws no contours. This happens with widely
+#'     spread data, where peak densities are small. \code{ggplot2} may only
+#'     print "Zero contours were generated". Lower \code{densityLevels} to
+#'     match the scale of your data.
+#'   \item If \code{X} is constant in one coordinate, the computed limits for
+#'     that axis have zero width and no contours can be drawn. Set
+#'     \code{xlim}/\code{ylim} explicitly.
+#'   \item Limits are applied with \code{coord_cartesian()}, so points and
+#'     contours outside \code{xlim}/\code{ylim} are hidden, not dropped.
+#'     \code{ggplot2}'s default 5\% axis expansion still applies.
+#' }
+#'
+#' @examples
+#' paramsList <- list(
+#'   list(class = "A", prob = c(0.25, 0.25),
+#'        mean = cbind(c(0, 0), c(0, 0)),
+#'        var = array(c(1, 0.8, 0.8, 1, 1, -0.8, -0.8, 1), dim = c(2, 2, 2))),
+#'   list(class = "B", prob = 0.5, mean = c(4, 4),
+#'        var = matrix(c(1, -0.8, -0.8, 1), 2))
+#' )
+#' plotDensity2D(paramsList, xlim = c(-4, 8), ylim = c(-4, 8),
+#'               densityLevels = c(0.01, 0.05), colorDensity = TRUE)
+#'
+#' @importFrom ggplot2 .data
 plotDensity2D <- function(paramsList,
-                          X=NULL,
-                          partition=NULL,
-                          colors=RColorBrewer::brewer.pal(12, "Paired"),
-                          xlim=NULL,
-                          ylim=NULL,
-                          gridResolution=200,
-                          densityLevels=c(5e-2, 1e-1),
-                          densityLevelWidth=0.5,
-                          colorDensity=F,
-                          textSize=8,
-                          legendPosition="none") {
-
-  ## Get component names
-  density_classes <- sapply(paramsList, function(x) x$class)
-
-  ## Verify data is 2D / Prepare X
+                          X = NULL,
+                          partition = NULL,
+                          colors = RColorBrewer::brewer.pal(12, "Paired"),
+                          xlim = NULL,
+                          ylim = NULL,
+                          margin = 0.1,
+                          gridResolution = 200,
+                          densityLevels = c(5e-2, 1e-1),
+                          densityLevelWidth = 0.5,
+                          colorDensity = FALSE,
+                          textSize = 8,
+                          legendPosition = "none") {
+  
+  ## ---- Component names ----
+  density_classes <- vapply(seq_along(paramsList), function(i) {
+    cl <- paramsList[[i]]$class
+    if (is.null(cl)) as.character(i) else as.character(cl)
+  }, character(1))
+  if (anyDuplicated(density_classes)) stop("paramsList classes must be unique")
+  
+  ## ---- Observations ----
   if (!is.null(X)) {
-    if (ncol(X) != 2) stop("X must be 2D")
-    X <- data.frame(X)
-    colnames(X) <- c("X1", "X2")
-
-    if (!is.null(partition)) {
-      X$part <- factor(partition)
-    } else {
-      X$part <- rep(1, nrow(X))
-    }
+    X <- as.matrix(X)
+    if (ncol(X) != 2) stop("X must have exactly 2 columns")
+    if (!is.null(partition) && length(partition) != nrow(X))
+      stop("partition must have length nrow(X)")
+    pts <- data.frame(X1 = X[, 1], X2 = X[, 2],
+                      part = factor(if (is.null(partition)) 1 else partition))
+    if (nlevels(pts$part) > length(colors))
+      warning("More partition levels than colors provided")
   }
   
-  ## Set limits properly; default is 10% margin
-  if (!is.null(X)) {
-    if (is.null(xlim)) {
-      xlim <- c( min(X[, 1]), max(X[, 1]) )
-      xlim[1] <- xlim[1] - abs(xlim[1] * 0.1)
-      xlim[2] <- xlim[2] + abs(xlim[2] * 0.1)
-    }
-    if (is.null(ylim)) {
-      ylim <- c( min(X[, 2]), max(X[, 2]) )
-      ylim[1] <- ylim[1] - abs(ylim[1] * 0.1)
-      ylim[2] <- ylim[2] + abs(ylim[2] * 0.1)
-    }    
-  } else {
-    if (is.null(xlim) || is.null(ylim))
-      stop("If X not specified then xlim and ylim must be specified!")
+  ## ---- Limits: pad by a fraction of the data range ----
+  if (is.null(X) && (is.null(xlim) || is.null(ylim)))
+    stop("If X is not specified then xlim and ylim must be specified")
+  padRange <- function(v) {
+    r <- range(v, na.rm = TRUE)
+    r + c(-1, 1) * margin * diff(r)
   }
-
-  ## Construct Grid for Evaluation
-  mat <- expand.grid(X=seq(min(xlim), max(xlim), length.out=gridResolution),
-                     Y=seq(min(ylim), max(ylim), length.out=gridResolution)) %>%
-    as.matrix()
+  if (is.null(xlim)) xlim <- padRange(X[, 1])
+  if (is.null(ylim)) ylim <- padRange(X[, 2])
   
-  ## Density Matrix
-  density_mat <- sapply(paramsList, function(x) {
-    K <- length(x$prob)
-    
-    tmp <- sapply(1:K, function(idx) {
-      x$prob[idx] * mvtnorm::dmvnorm(mat, x$mean[, idx], x$var[, , idx]) # / sum(x$prob)
-    })
-    rowSums(tmp)
-  })
-  colnames(density_mat) <- density_classes
-
-  dens_df <- data.frame(mat, dens=density_mat) %>%
-    tidyr::pivot_longer(cols=dplyr::starts_with("dens")) %>%
-    dplyr::mutate(name=stringr::str_remove(name, "dens."),
-                  name=factor(name, levels=density_classes))
-
-  if (colorDensity) {
-    if (length(density_classes) > length(colors)) {
-        cat("Suppressing, not enough colors provided.\n")
-        dens_df <- dplyr::mutate(dens_df, col="One")
-        density_colors <- rep("#000", length(density_classes))
-    } else {
-        dens_df <- dplyr::mutate(dens_df, col=name)
-        density_colors <- colors
-    }
-  } else {
-    dens_df <- dplyr::mutate(dens_df, col="One")
-    density_colors <- rep("#000", length(density_classes))
+  ## ---- Evaluation grid ----
+  grid <- as.matrix(expand.grid(
+    seq(min(xlim), max(xlim), length.out = gridResolution),
+    seq(min(ylim), max(ylim), length.out = gridResolution)
+  ))
+  
+  ## ---- Mixture density per class ----
+  mixtureDensity <- function(params) {
+    K <- length(params$prob)
+    mu <- matrix(params$mean, nrow = 2)
+    Sigma <- array(params$var, dim = c(2, 2, K))
+    Reduce(`+`, lapply(seq_len(K), function(k) {
+      params$prob[k] * mvtnorm::dmvnorm(grid, mean = mu[, k], sigma = Sigma[, , k])
+    }))
   }
-
-  ## Generate Plot
+  
+  nG <- nrow(grid)
+  dens_df <- data.frame(
+    X = rep(grid[, 1], length(paramsList)),
+    Y = rep(grid[, 2], length(paramsList)),
+    value = unlist(lapply(paramsList, mixtureDensity), use.names = FALSE),
+    name = factor(rep(density_classes, each = nG), levels = density_classes)
+  )
+  
+  ## ---- Plot ----
   plt <- ggplot2::ggplot()
   
-  ## Draw observations
   if (!is.null(X)) {
-    plt <- plt + ggplot2::geom_point(
-      ggplot2::aes(x=X1,
-          y=X2,
-          color=part),
-      alpha=0.5,
-      data=X
-    ) +
-    ggplot2::scale_color_manual(values=colors) + 
-    ggnewscale::new_scale_color()
+    plt <- plt +
+      ggplot2::geom_point(ggplot2::aes(x = .data$X1, y = .data$X2, color = .data$part),
+                          data = pts, alpha = 0.5) +
+      ggplot2::scale_color_manual(values = colors)
   }
   
-  ## Draw Density
-  plt <- plt + ggplot2::geom_contour(
-    ggplot2::aes(x=X, y=Y, group=name, z=value, color=col), 
-    breaks = densityLevels,
-    linewidth=densityLevelWidth, 
-    data=dens_df) +
-    ggplot2::scale_color_manual(values=density_colors) + 
-    ggnewscale::new_scale_color()
+  useDensityColor <- colorDensity && length(density_classes) <= length(colors)
+  if (colorDensity && !useDensityColor)
+    warning("Not enough colors for density classes; drawing contours in black.")
   
-  ## Formatting
-  plt <- plt +
-    
-    ggplot2::scale_x_continuous(limits=xlim) +
-    ggplot2::scale_y_continuous(limits=ylim) +
-    ggplot2::xlab("") + ggplot2::ylab("") +
-    ggplot2::theme_bw() + 
-    ggplot2::theme(legend.position=legendPosition,
-                   panel.grid.major.x = ggplot2::element_blank(),
-                   panel.grid.minor.x = ggplot2::element_blank(),
-                   panel.grid.major.y = ggplot2::element_blank(),
-                   panel.grid.minor.y = ggplot2::element_blank(),
-                   text=ggplot2::element_text(size=textSize))
-
-  plt
+  if (useDensityColor) {
+    if (!is.null(X)) plt <- plt + ggnewscale::new_scale_color()
+    plt <- plt +
+      ggplot2::geom_contour(ggplot2::aes(x = .data$X, y = .data$Y, z = .data$value,
+                                         group = .data$name, color = .data$name),
+                            data = dens_df, breaks = densityLevels,
+                            linewidth = densityLevelWidth) +
+      ggplot2::scale_color_manual(values = colors)
+  } else {
+    plt <- plt +
+      ggplot2::geom_contour(ggplot2::aes(x = .data$X, y = .data$Y, z = .data$value,
+                                         group = .data$name),
+                            data = dens_df, breaks = densityLevels,
+                            linewidth = densityLevelWidth, color = "black")
+  }
+  
+  plt +
+    ggplot2::coord_cartesian(xlim = xlim, ylim = ylim) +
+    ggplot2::labs(x = NULL, y = NULL) +
+    ggplot2::theme_bw() +
+    ggplot2::theme(legend.position = legendPosition,
+                   panel.grid = ggplot2::element_blank(),
+                   text = ggplot2::element_text(size = textSize))
 }
 
 
