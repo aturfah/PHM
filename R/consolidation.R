@@ -29,17 +29,53 @@ computePairwisePmcMatrixOLD <- function(paramsList, mc=T, ...) {
 
 #' Pairwise \eqn{P_{\rm{mc}}} Matrix computation
 #'
-#' @description TODO: FILL ME IN
+#' @description
+#' Compute \eqn{P_{\rm mc}} for pairs of components, treating each pair as its own two-cluster problem
+#' with the two weights rescaled to sum to 1. Only pairs likely to exceed `threshold` are evaluated;
+#' all others are set to 0.
 #'
-#' @param paramsList List containing lists with each component GMM parameters. See `generateDistbnFunc` for format of components.
-#' @param mcSamples Monte Carlo Samples for Pmc calculation. Default is `1e4`.
-#' @param numCores Number of cores for computations.
-#' @param equalProbs Whether to ignore prior weights for each component (i.e., Pmc based solely on mean/variance).
-#' @param threshold Pmc threshold for Pairwise Pmc, all values below threshold are treated as 0.
+#' @details
+#' For components \eqn{i, j} with within-pair weights \eqn{w_i, w_j}, the pairwise value is estimated as
+#' \deqn{\hat P_{\rm mc}^{(i,j)} = \frac{1}{M} \sum_{m=1}^M 2 \, \pi_i(x_m) \, \pi_j(x_m)}
+#' where the \eqn{M} observations are drawn from \eqn{w_i f_i + w_j f_j}.
+#'
+#' The procedure has three steps:
+#' \enumerate{
+#'   \item \strong{Ordering.} Pairs are sorted in decreasing order of the scaled Bhattacharyya coefficient
+#'     \eqn{\sqrt{w_i w_j} \, e^{-D_B(i,j)}}, where \eqn{D_B} is the Bhattacharyya distance between the two
+#'     Gaussians. This quantity is an upper bound on \eqn{P_{\rm mc}^{(i,j)}}.
+#'   \item \strong{Search.} A binary search over the ordered pairs finds the last pair with
+#'     \eqn{P_{\rm mc} \ge} `threshold`, using a Monte Carlo estimate ([computeMonteCarloPmc()]) at each step.
+#'     The search stops early if a pair is within `thresholdTol` of `threshold`, and otherwise once the
+#'     bounds are adjacent, so it needs at most \eqn{\lceil \log_2(n+1) \rceil} evaluations for \eqn{n} pairs.
+#'     With `threshold = 0` the search is skipped and every pair is evaluated.
+#'   \item \strong{Evaluation.} Monte Carlo samples are drawn once for each component that appears in a pair
+#'     up to the cutoff, then resampled to estimate \eqn{P_{\rm mc}} for each of those pairs. Pairs past the
+#'     cutoff are set to 0.
+#' }
+#' The search assumes \eqn{P_{\rm mc}} decreases along the ordering. Where it doesn't, a pair above
+#' `threshold` can fall past the cutoff and be set to 0, and an evaluated pair can be below `threshold`.
+#'
+#' Each component must be a single Gaussian (scalar `prob`, \eqn{D}-dimensional `mean`, and
+#' \eqn{D \times D \times 1} `var`).
+#'
+#' @param paramsList List containing lists with each component GMM parameters. Each component must be a single Gaussian. See `generateDistbnFunc` for format of components.
+#' @param mcSamples Monte Carlo samples for each \eqn{P_{\rm mc}} estimate, in both the search and the evaluation. Default is `1e4`.
+#' @param numCores Number of cores for computations. Values greater than 1 use [parallel::mclapply()] for the distance, sampling and evaluation steps; the search runs serially.
+#' @param threshold \eqn{P_{\rm mc}} threshold for the search. 0.5 corresponds to perfect overlap. Pairs ordered after the search cutoff are set to 0 without evaluation. Default 0 evaluates every pair.
+#' @param thresholdTol Early-stopping tolerance for the search: it stops at the first pair whose \eqn{P_{\rm mc}} is within this distance of `threshold`. Default is `1e-3`.
+#' @param equalProbs Whether to ignore prior weights for each component, so that \eqn{P_{\rm mc}} depends only on the means and covariances. Default is `TRUE`.
 #' @param verbose Verbosity level for print statements. \code{TRUE}/\code{FALSE} print all or none. See [verbosityPrint()].
-#' @param thresholdTol Tolerance for the search over pairs: the search for the pair whose \eqn{P_{\rm{mc}}} is closest to `threshold` stops once it is within this distance
 #'
-#' @return \eqn{K \times K} matrix with Pairwise \eqn{P_{\rm{mc}}} values for each pair of clusters
+#' @return A list with elements
+#' \describe{
+#'   \item{mat}{\eqn{K \times K} symmetric matrix of pairwise \eqn{P_{\rm mc}} values, with zero diagonal}
+#'   \item{elapsed_sample}{Seconds spent drawing Monte Carlo samples}
+#'   \item{elapsed_eval}{Seconds spent evaluating pairs up to the cutoff}
+#'   \item{elapsed_search}{Seconds spent in the search}
+#'   \item{elapsed_mahal}{Seconds spent computing and sorting the pairwise distances}
+#'   \item{elapsed}{Total seconds}
+#' }
 #'
 #' @export
 computePairwisePmcMatrix <- function(paramsList,
@@ -49,6 +85,7 @@ computePairwisePmcMatrix <- function(paramsList,
                                      thresholdTol=1e-3, 
                                      equalProbs=T, 
                                      verbose=T) {
+  if (threshold >= 0.5 || threshold < 0) stop("Threshold should be in [0, 0.5)")
   K <- length(paramsList)
   mat <- expand.grid(i=1:K, j=1:K)
   mat <- mat[which(mat[, 1] > mat[, 2]), , drop=F]
@@ -175,9 +212,9 @@ computePairwisePmcMatrix <- function(paramsList,
                                c(par_i$prob, par_j$prob))
 
       samp_i <- mc_draws[[i]]
-      samp_i <- samp_i[sample(1:mcSamples, group_split[1], T), ]
+      samp_i <- samp_i[sample(1:mcSamples, group_split[1], T), , drop=F]
       samp_j <- mc_draws[[j]]
-      samp_j <- samp_j[sample(1:mcSamples, group_split[2], T), ]
+      samp_j <- samp_j[sample(1:mcSamples, group_split[2], T), , drop=F]
       samp <- rbind(samp_i, samp_j)
       post_mat <- computePosteriorProbMatrix(list(par_i, par_j), samp)
 
