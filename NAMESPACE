@@ -42,6 +42,7 @@ export(recoverPosterior)
 export(recoverPosteriorv2)
 export(thresholdPHM)
 import(mclust)
+importFrom(ggplot2,.data)
 importFrom(magrittr,"%>%")
 importFrom(stats,
   mahalanobis,

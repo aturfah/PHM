@@ -66,7 +66,9 @@ cutoff are set to 0.
 }
 The search assumes \eqn{P_{\rm mc}} decreases along the ordering. Where it doesn't, a pair above
 \code{threshold} can fall past the cutoff and be set to 0, and an evaluated pair can be below \code{threshold}.
+It is recommended to set \code{threshold} to be slightly smaller than the deseired level; for example if
+the desired cutoff for overlap is 0.45, use a value of 0.44.
 
-Each component must be a single Gaussian (scalar \code{prob}, \eqn{D}-dimensional \code{mean}, and
+Each component of \code{paramsList} must be a single Gaussian (scalar \code{prob}, \eqn{D}-dimensional \code{mean}, and
 \eqn{D \times D \times 1} \code{var}).
 }
