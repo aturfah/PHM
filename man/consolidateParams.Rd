@@ -4,18 +4,32 @@
 \alias{consolidateParams}
 \title{Consolidate redundant components}
 \usage{
-consolidateParams(paramsList, pmcMatrix, threshold)
+consolidateParams(paramsList, pmcMatrix, threshold = 0.45)
 }
 \arguments{
-\item{paramsList}{List containing lists with each component GMM parameters. See \code{generateDistbnFunc} for format of components.}
+\item{paramsList}{List containing lists with each component GMM parameters. Each component must be a single Gaussian. See \code{generateDistbnFunc} for format of components.}
 
-\item{pmcMatrix}{Pairwise Pmc matrix}
+\item{pmcMatrix}{\eqn{K \times K} pairwise \eqn{P_{\rm mc}} matrix, e.g. the \code{mat} element from \code{\link[=computePairwisePmcMatrix]{computePairwisePmcMatrix()}}.}
 
-\item{threshold}{Pmc threshold for component consolidation. Any pairs of components with Pmc > threshold will be combined.}
+\item{threshold}{\eqn{P_{\rm mc}} threshold for component consolidation. Any pairs of components with \eqn{P_{\rm mc}} > threshold will be combined. Default is 0.45.}
 }
 \value{
-List of parameters with redundant components consolidated inso a single component.
+List of component parameters in the same format as \code{paramsList}. Merged components come first, followed by the unmerged components in their original order.
 }
 \description{
-TODO: FILL ME IN
+Merge components whose pairwise \eqn{P_{\rm mc}} exceeds \code{threshold} into single Gaussian components.
+}
+\details{
+Merging is transitive. If elements \eqn{(i, j)} and \eqn{(j, k)} of \code{pmcMatrix} both exceed \code{threshold}, components
+\eqn{i, j, k} are merged into one, even if \eqn{(i, k)} does not exceed it. The groups are the connected
+components of the graph with an edge wherever \code{pmcMatrix > threshold}.
+
+Each group is replaced by one Gaussian with
+\itemize{
+\item \code{prob}: the sum of the group's weights
+\item \code{mean}: the weight-averaged mean
+\item \code{var}: the weight-averaged covariance
+\item \code{class}: the group's class labels joined with \code{"|"}
+}
+Components must be single Gaussians.
 }

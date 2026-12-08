@@ -55,14 +55,16 @@ computePairwisePmcMatrixOLD <- function(paramsList, mc=T, ...) {
 #' }
 #' The search assumes \eqn{P_{\rm mc}} decreases along the ordering. Where it doesn't, a pair above
 #' `threshold` can fall past the cutoff and be set to 0, and an evaluated pair can be below `threshold`.
+#' It is recommended to set `threshold` to be slightly smaller than the deseired level; for example if 
+#' the desired cutoff for overlap is 0.45, use a value of 0.44.
 #'
-#' Each component must be a single Gaussian (scalar `prob`, \eqn{D}-dimensional `mean`, and
+#' Each component of `paramsList` must be a single Gaussian (scalar `prob`, \eqn{D}-dimensional `mean`, and
 #' \eqn{D \times D \times 1} `var`).
 #'
 #' @param paramsList List containing lists with each component GMM parameters. Each component must be a single Gaussian. See `generateDistbnFunc` for format of components.
 #' @param mcSamples Monte Carlo samples for each \eqn{P_{\rm mc}} estimate, in both the search and the evaluation. Default is `1e4`.
 #' @param numCores Number of cores for computations. Values greater than 1 use [parallel::mclapply()] for the distance, sampling and evaluation steps; the search runs serially.
-#' @param threshold \eqn{P_{\rm mc}} threshold for the search. 0.5 corresponds to perfect overlap. Pairs ordered after the search cutoff are set to 0 without evaluation. Default 0 evaluates every pair.
+#' @param threshold \eqn{P_{\rm mc}} threshold for the search. 0.5 corresponds to perfect overlap, 0 is no overlap. Pairs ordered after the search cutoff are set to 0 without evaluation. Default 0 evaluates every pair.
 #' @param thresholdTol Early-stopping tolerance for the search: it stops at the first pair whose \eqn{P_{\rm mc}} is within this distance of `threshold`. Default is `1e-3`.
 #' @param equalProbs Whether to ignore prior weights for each component, so that \eqn{P_{\rm mc}} depends only on the means and covariances. Default is `TRUE`.
 #' @param verbose Verbosity level for print statements. \code{TRUE}/\code{FALSE} print all or none. See [verbosityPrint()].
@@ -86,6 +88,7 @@ computePairwisePmcMatrix <- function(paramsList,
                                      equalProbs=T, 
                                      verbose=T) {
   if (threshold >= 0.5 || threshold < 0) stop("Threshold should be in [0, 0.5)")
+
   K <- length(paramsList)
   mat <- expand.grid(i=1:K, j=1:K)
   mat <- mat[which(mat[, 1] > mat[, 2]), , drop=F]

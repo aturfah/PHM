@@ -2,7 +2,7 @@
 % Please edit documentation in R/Pmc.R
 \name{decomposeParams}
 \alias{decomposeParams}
-\title{Decompose cluster solutions}
+\title{Flatten Mixture of Mixture Distributions}
 \usage{
 decomposeParams(paramsList)
 }
@@ -13,5 +13,5 @@ decomposeParams(paramsList)
 List of parameters with redundant components consolidated inso a single component.
 }
 \description{
-TODO: FILL ME IN
+Takes \code{paramsList} arguments where components are themselves mixture distributions (e.g, corresponding to already merged clusters), and splits them into the constituent components. This can be with the cluster-specific distributions obtained from running \code{\link[=localizedDensityEstimation]{localizedDensityEstimation()}} with \code{preserveClusters=T}.
 }
