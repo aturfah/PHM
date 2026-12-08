@@ -46,7 +46,7 @@ computePairwisePmcMatrix <- function(paramsList,
                                      mcSamples=1e4,
                                      numCores=1, 
                                      threshold=0, 
-                                     thresholdTol=1e-2, 
+                                     thresholdTol=1e-3, 
                                      equalProbs=T, 
                                      verbose=T) {
   K <- length(paramsList)
@@ -68,6 +68,7 @@ computePairwisePmcMatrix <- function(paramsList,
     }
   }
 
+  ## Compute distance between components
   verbosityPrint("Beginning Distance Calculation", vValue=verbose, vLevel=1)
   elapsed_dist <- system.time({
     dist_vals <- apply_func(1:nrow(mat), function(idx) {
@@ -78,28 +79,35 @@ computePairwisePmcMatrix <- function(paramsList,
       par_i <- paramsList[[i]]
       par_j <- paramsList[[j]]
 
-      if (equalProbs) {
-        cov_pool <- par_i$var + par_j$var
-        cov_pool <- cov_pool[, , 1] / 2
-      } else {
-        total_prob <- par_i$prob + par_j$prob
+      ## Scaled Bhattacharya coefficient;  Pmc for i, j is bounded above by sqrt(w_i * (1-w_i)) * Bhatt Coeff between  (i, j)
+      logdet <- function(S) 2 * sum(log(diag(chol(as.matrix(S)))))
+      cov_avg <- (par_i$var[, , 1] + par_j$var[, , 1]) / 2
+      d_b <- mahalanobis(as.vector(par_i$mean), as.vector(par_j$mean), cov_avg) / 8 +
+        0.5 * (logdet(cov_avg) - 0.5 * (logdet(par_i$var[, , 1]) + logdet(par_j$var[, , 1])))
+      w_i <- sum(par_i$prob) / (sum(par_i$prob) + sum(par_j$prob))
+      bc <- exp(-d_b)
+      scaled_bc <- sqrt(w_i * (1 - w_i)) * bc
 
-        cov_pool <- par_i$prob * par_i$var + par_j$prob * par_j$var
-        cov_pool <- cov_pool[, , 1] / total_prob
-      }
-
+      ## Mahalanobis Distance
+      total_prob <- par_i$prob + par_j$prob
+      cov_pool <- par_i$prob * par_i$var + par_j$prob * par_j$var
+      cov_pool <- cov_pool[, , 1] / total_prob
       mah_dist <- mahalanobis(as.vector(par_i$mean), 
                               as.vector(par_j$mean), 
                               cov_pool)
-      mah_dist
+      
+      ## Large BC -> Smaller distance, use negative BC
+      -scaled_bc
     })
     dist_vals <- do.call(c, dist_vals)
     dist_order <- order(dist_vals)
     mat$dist <- dist_vals
     mat <- mat[dist_order, ]
   })
-  verbosityPrint("Distance Calculation Complete;", elapsed_dist[3], "s" vValue=verbose, vLevel=1)
+  verbosityPrint("Distance Calculation Complete;", elapsed_dist[3], "s", vValue=verbose, vLevel=1, indentLevel=1)
 
+
+  ## Search to get bounds on points where Pmc is approx threshold
   verbosityPrint("Beginning Search:", 
                  nrow(mat), "pairs",
                  vValue=verbose, vLevel=1)
@@ -138,30 +146,25 @@ computePairwisePmcMatrix <- function(paramsList,
     if (is.na(cutoff)) cutoff <- lo
   })
   prev_index <- cutoff
-
-  verbosityPrint("Search Complete;", elapsed_search[3], "s", vValue=verbose, vLevel=1)
+  verbosityPrint("Search Complete;", elapsed_search[3], "s", vValue=verbose, vLevel=1, indentLevel=1)
   verbosityPrint("Search Index:", prev_index, "/", nrow(mat), vValue=verbose, vLevel=2)
 
-  used <- sort(unique(c(mat$i, mat$j)))
+  ## Sample for necessary components
+  merge_pairs <- mat[seq_len(prev_index), , drop=F]
+  used <- sort(unique(c(merge_pairs$i, merge_pairs$j)))
   mc_draws <- vector("list", K)
-  verbosityPrint("Beginning Sampling:", mcSamples, "x", length(used), "components", vValue=verbose, vLevel=1)
+  verbosityPrint("Beginning Sampling:", mcSamples, "samples x", length(used), "components", vValue=verbose, vLevel=1)
   elapsed_sample <- system.time({
     mc_draws[used] <- apply_func(paramsList[used], function(pars)
       mvtnorm::rmvnorm(mcSamples, mean=pars$mean, sigma=as.matrix(pars$var[, , 1])))
   })
-  elapsed_sample <- system.time({
-    mc_draws <- apply_func(paramsList, function(pars) {
-      mvtnorm::rmvnorm(mcSamples,
-              mean=pars$mean,
-              sigma=pars$var[, , 1])
-    })
-  })
-  verbosityPrint("Sampling Complete:", elapsed_sample[3], "s", vValue=verbose, vLevel=1)
+  verbosityPrint("Sampling Complete:", elapsed_sample[3], "s", vValue=verbose, vLevel=1, indentLevel=1)
 
+  ## Fill in the Pmc matric
   verbosityPrint("Pmc Evaluation Beginning", vValue=verbose, vLevel=1)
   pmcMat <- matrix(0, nrow=K, ncol=K)
   elapsed_eval <- system.time({
-    tmp <- apply_func(1:prev_index, function(index) {
+    tmp <- apply_func(seq_len(prev_index), function(index) {
       vals <- mat[index, ]
       i <- as.numeric(vals[1])
       j <- as.numeric(vals[2])
@@ -183,12 +186,12 @@ computePairwisePmcMatrix <- function(paramsList,
       list(i=i, j=j, pmc=pmc)
     })
 
-    for (idx in 1:length(tmp)) {
+    for (idx in seq_along(tmp)) {
       pmcMat[tmp[[idx]]$i, tmp[[idx]]$j] <- tmp[[idx]]$pmc
       pmcMat[tmp[[idx]]$j, tmp[[idx]]$i] <- tmp[[idx]]$pmc
     }
   })
-  verbosityPrint("Pmc Evaluation Complete:", elapsed_eval[3], "s", vValue=verbose, vLevel=1)
+  verbosityPrint("Pmc Evaluation Complete:", elapsed_eval[3], "s", vValue=verbose, vLevel=1, indentLevel=1)
   elapsed_total <- elapsed_sample[3] + elapsed_eval[3] + elapsed_dist[3] + elapsed_search[3]
   verbosityPrint("Mission Complete:", elapsed_total, "s", vValue=verbose, vLevel=1)
 
