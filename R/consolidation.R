@@ -268,17 +268,20 @@ computePairwisePmcMatrix <- function(paramsList,
 #' @param paramsList List containing lists with each component GMM parameters. Each component must be a single Gaussian. See `generateDistbnFunc` for format of components.
 #' @param pmcMatrix \eqn{K \times K} pairwise \eqn{P_{\rm mc}} matrix, e.g. the `mat` element from [computePairwisePmcMatrix()]. If `NULL`, automatically computes using [computePairwisePmcMatrix()].
 #' @param threshold \eqn{P_{\rm mc}} threshold for component consolidation. Any pairs of components with \eqn{P_{\rm mc}} > threshold will be combined. Default is 0.45.
+#' @param verbose Verbosity level for print statements. \code{TRUE}/\code{FALSE} print all or none. See [verbosityPrint()].
 #' @param ... Additional parameters passed to [computePairwisePmcMatrix()].
 #'
 #' @return List of component parameters in the same format as `paramsList`. Merged components come first, followed by the unmerged components in their original order.
 #'
 #' @export
-consolidateParams <- function(paramsList, pmcMatrix=NULL, threshold=0.45, ...) {
+consolidateParams <- function(paramsList, pmcMatrix=NULL, threshold=0.45, verbose=F, ...) {
   ## Compute pmcMatrix if not provided
   if (is.null(pmcMatrix)) {
-    pmcMatrix <- computePairwisePmcMatrix(paramsList, threshold=threshold, ...)
+    pmcMatrix <- computePairwisePmcMatrix(paramsList, threshold=threshold, verbose=verbose, ...)
+    pmcMatrix <- pmcMatrix$mat
   }
 
+  verbosityPrint("Contructing Component Graphs", vValue=verbose, vLevel=1)
   merge_components <- list()
   for (i in 1:nrow(pmcMatrix)) {
     for (j in i:nrow(pmcMatrix)) {
@@ -332,6 +335,7 @@ consolidateParams <- function(paramsList, pmcMatrix=NULL, threshold=0.45, ...) {
   }
 
   ## Consolidate parameters
+  verbosityPrint("Running Consolidation Procedure", vValue=verbose, vLevel=1)
   consolidated_params <- lapply(group_params, function(v) {
     if (length(v) == 1) return(v[[1]])
 
@@ -360,4 +364,5 @@ consolidateParams <- function(paramsList, pmcMatrix=NULL, threshold=0.45, ...) {
       class=paste(sapply(v, function(vv) vv$class), collapse="|")
     )
   })
+  consolidated_params
 }
