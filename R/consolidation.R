@@ -98,7 +98,7 @@ computePairwisePmcMatrix <- function(paramsList,
     mat$dist <- dist_vals
     mat <- mat[dist_order, ]
   })
-  verbosityPrint("Distance Calculation Complete", elapsed_dist[3], "s" vValue=verbose, vLevel=1)
+  verbosityPrint("Distance Calculation Complete;", elapsed_dist[3], "s" vValue=verbose, vLevel=1)
 
   verbosityPrint("Beginning Search:", 
                  nrow(mat), "pairs",
@@ -121,10 +121,11 @@ computePairwisePmcMatrix <- function(paramsList,
 
       pmc <- computeMonteCarloPmc(list(par_i, par_j), mcSamples)
       delta <- threshold - pmc
-      if (verbose) cat("\tIndex:",
-                       stringr::str_pad(index, ceiling(log10(nrow(mat))), "left"),
-                       "| Pmc (delta):", round(pmc, display_digits),
-                       "(", round(delta, display_digits), ")", "\n")
+      verbosityPrint("Index:",
+                    stringr::str_pad(index, ceiling(log10(nrow(mat))), "left"),
+                    "| Pmc (delta):", round(pmc, display_digits),
+                    "(", round(delta, display_digits), ")",
+                 vValue=verbose, vLevel=2)
 
       if (abs(delta) <= thresholdTol) {
         cutoff <- index
@@ -138,8 +139,8 @@ computePairwisePmcMatrix <- function(paramsList,
   })
   prev_index <- cutoff
 
-  verbosityPrint("Search Complete", elapsed_search[3], "s", vValue=verbose, vLevel=1)
-  verbosityPrint("Search Index", prev_index, "/", nrow(mat), vValue=verbose, vLevel=2)
+  verbosityPrint("Search Complete;", elapsed_search[3], "s", vValue=verbose, vLevel=1)
+  verbosityPrint("Search Index:", prev_index, "/", nrow(mat), vValue=verbose, vLevel=2)
 
   used <- sort(unique(c(mat$i, mat$j)))
   mc_draws <- vector("list", K)
