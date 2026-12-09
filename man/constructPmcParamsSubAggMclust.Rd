@@ -44,10 +44,7 @@ proportion, mean, covariance matrix estimates
 for each component in the ensembled model.
 }
 \description{
-EEP
-}
-\details{
-FILL ME IN
+Note this function has been deprecated, please use \code{\link[=globalDensityEstimation]{globalDensityEstimation()}} instead.
 }
 \examples{
 set.seed(1)

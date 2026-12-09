@@ -47,10 +47,7 @@ proportion, mean, covariance matrix estimates
 for each cluster.
 }
 \description{
-EEP
-}
-\details{
-PEW
+Note: This functions has been deprecated, use \code{\link[=localizedDensityEstimation]{localizedDensityEstimation()}}
 }
 \examples{
 set.seed(1)
