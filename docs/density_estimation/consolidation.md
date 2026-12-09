@@ -4,7 +4,9 @@ The PHM package implements a density pruning pipeline to identify highly redunda
 
 ## Identifying Redundant Components
 
-We quantify the overlap between mixture components in terms of their pairwise $P_{\rm mc}$; pairs of components with values at or close to 0.5 are highly overlapping whereas those with value close to 0 are completely distinct. The default threshold applied for merging is 0.45. The procedure to compute the pairwise $P_{\rm mc}$ values for all components is implemented in `computePairwisePmcMatrix()`. An example call below is provided, where `paramsList` is a list of single-component parameters obtained from one of the density estimation functions.
+We quantify the overlap between mixture components in terms of their pairwise $P_{\rm mc}$; pairs of components with values at or close to 0.5 are highly overlapping whereas those with value close to 0 are completely distinct. Computing this quantity directly, however, can be computationally prohibitive for all pairs of components. Thus, we first use a heuristic search to identify pairs of components with pairwise $P_{\rm mc}$ above or close to some specified merging threshold, and only compute the $P_{\rm mc}$ value for those pairs of components. All other pairs of components are assigned a pairwise $P_{\rm mc}$ value of 0 and are omitted from the subsequent consolidation steps. 
+
+The procedure to compute the pairwise $P_{\rm mc}$ values is implemented in `computePairwisePmcMatrix()`. An example call below is provided, where `paramsList` is a list of single-component parameters obtained from one of the density estimation functions.
 
 ```
 pairwise_mat <- computePairwisePmcMatrix(paramsList,
@@ -16,7 +18,7 @@ pairwise_mat <- computePairwisePmcMatrix(paramsList,
                                         verbose=T)
 ```
 
-`mcSamples` controls the number of monte carlo samples used in the $P_{\rm mc}$ evaluation; since we are generally interested in values at or near 0.5, a monte carlo error of $\sqrt{1/10^4} = 0.01$ is acceptable. `thresholdTol` controls the stopping criterion of the heuristic search; it will terminate either when the identified $P_{\rm mc}$ is within `thresholdTol` of the specified threshold or when the positions are adjacent. `equalProbs` controls whether the relative component weights should be set to 50-50 for the $P_{\rm mc}$ evaluation, focusing only on differences in component mean/covariances. For consolidation, especially for ensemble densities with `rho < 1`, this should be kept to `TRUE.
+`mcSamples` controls the number of monte carlo samples used in the $P_{\rm mc}$ evaluation; since we are generally interested in values at or near 0.5, a monte carlo error of $\sqrt{1/10^4} = 0.01$ is acceptable. `threshold` is the desired $P_{\rm mc}$ threshold for the search procedure; the default threshold applied for the consolidation procedure is 0.45. `thresholdTol` controls the stopping criterion of the heuristic search; it will terminate either when the identified $P_{\rm mc}$ is within `thresholdTol` of the specified threshold or when the positions are adjacent. `equalProbs` controls whether the relative component weights should be set to 50-50 for the $P_{\rm mc}$ evaluation, focusing only on differences in component mean/covariances. For consolidation, especially for ensemble densities with `rho < 1`, this should be kept to `TRUE.
 
 Finally, the `numCores` and `verbose` parameters control the number of processing cores and the verbosity level of the output, respectively.
 
