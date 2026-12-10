@@ -17,7 +17,9 @@ plotDensity2D(
   densityLevelWidth = 0.5,
   colorDensity = FALSE,
   textSize = 8,
-  legendPosition = "none"
+  legendPosition = "none",
+  pointArgs = list(),
+  contourArgs = list()
 )
 }
 \arguments{
@@ -65,6 +67,19 @@ color from \code{colors}; otherwise all contours are black.}
 
 \item{legendPosition}{Passed to \code{ggplot2::theme(legend.position = )};
 default \code{"none"}.}
+
+\item{pointArgs}{Named list of extra arguments passed to
+\code{ggplot2::geom_point()} for the observations, e.g.
+\code{list(size = 0.5, alpha = 0.3)}. Ignored when \code{X} is
+\code{NULL}. A fixed \code{color}/\code{colour} here overrides the
+partition coloring.}
+
+\item{contourArgs}{Named list of extra arguments passed to
+\code{ggplot2::geom_contour()} for the densities, e.g.
+\code{list(linetype = "dashed", alpha = 0.7)}. Values here override the
+defaults: \code{linewidth} takes precedence over
+\code{densityLevelWidth}, and \code{color}/\code{colour} replaces black
+(or the per-cluster colors when \code{colorDensity = TRUE}).}
 }
 \value{
 A \code{ggplot} object.
@@ -89,6 +104,9 @@ heights are on the scale of the full mixture.
 \item \code{partition} does not have length \code{nrow(X)}.
 \item \code{X} is \code{NULL} and either \code{xlim} or \code{ylim} is
 missing.
+\item \code{pointArgs} or \code{contourArgs} is not a list, has unnamed
+elements, or sets \code{mapping}, \code{data} or (for contours)
+\code{breaks}; use \code{densityLevels} for the contour breaks.
 \item A cluster's \code{mean} or \code{var} has the wrong shape, or a
 covariance matrix is not symmetric positive definite. The error then
 comes from \code{mvtnorm::dmvnorm()}.
