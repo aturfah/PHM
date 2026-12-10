@@ -61,10 +61,13 @@ params <- globalDensityEstimation(
   dat, M=10, rho=0.5, numCores=2,
   G=1:5, GMax=5, verbose=T
 )
-params_consolidated <- consolidateParams(params, verbose=T)
-
-#pmc_matrix <- computePairwisePmcMatrix(params, threshold=0.45)
-#params_consolidated2 <- consolidateParams(params, pmc_matrix$mat, threshold=0.45, verbose=T)
+params_consolidated <- consolidateParams(params, 
+                                         thresholdSearch=0.44,
+                                         threshold=0.45, 
+                                         verbose=T)
+## Equivalent to
+# pmc_matrix <- computePairwisePmcMatrix(params, threshold=0.44)
+# params_consolidated <- consolidateParams(params, pmc_matrix$mat, threshold=0.45, verbose=T)
 
 kl_base <- klDivergence(params, mcSamples=1e6)
 kl_consolidated <- klDivergence(params_consolidated, mcSamples=1e6)
@@ -97,10 +100,26 @@ ggsave("~/projects/dissertation/PHM/docs/figures/density_estimation/consolidatio
        width=6, height=3)
 
 
+## Compare PHM
+phm_orig <- PHMv2(params)
+phm_cons <- PHMv2(params_consolidated)
+
+htmp_orig <- plotPHMv2Heatmap(phm_orig, displayAxis = "none", scaleAxis = T) + ggtitle("PHM: Original Density")
+htmp_cons <- plotPHMv2Heatmap(phm_cons, displayAxis = "none", scaleAxis = T) + ggtitle("PHM: Consolidated Density")
+htmp <- ggarrange(htmp_orig, htmp_cons, ncol=2)
+htmp
+
+ggsave("~/projects/dissertation/PHM/docs/figures/density_estimation/consolidation_phm.eps",
+       plot=htmp,
+       width=6, height=3)
+ggsave("~/projects/dissertation/PHM/docs/figures/density_estimation/consolidation_phm.png",
+       plot=htmp,
+       width=6, height=3)
+
+
 ## Time evaluation
 n_reps <- 100
 phm_args <- list()
-
 runPHM <- function(pl) do.call(PHMv2, c(list(paramsList = pl), phm_args))
 
 ## Benchmark
@@ -110,8 +129,6 @@ bm <- microbenchmark(
   times = n_reps,
   unit  = "s"
 )
-
-print(bm, "relative")
 
 bm_temp <- bm
 bm_temp$expr <- ifelse(bm_temp$expr == "params", "Original", "Consolidated")
@@ -137,13 +154,3 @@ out_cons <- peakMemory(runPHM, pl = params_consolidated)
 
 out_orig$peak_mb
 out_cons$peak_mb
-
-## Compare PHM
-phm_orig <- runPHM(params)
-phm_cons <- runPHM(params_consolidated)
-
-htmp_orig <- plotPHMv2Heatmap(phm_orig, displayAxis = "none", scaleAxis = T) + ggtitle("PHM: Original Density")
-htmp_cons <- plotPHMv2Heatmap(phm_cons, displayAxis = "none", scaleAxis = T) + ggtitle("PHM: Consolidated Density")
-htmp <- ggarrange(htmp_orig, htmp_cons, ncol=2)
-htmp
-
