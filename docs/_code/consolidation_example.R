@@ -4,8 +4,12 @@ library(mclust)
 library(mvtnorm)
 library(ggplot2)
 library(ggpubr)
+library(microbenchmark)
+
 
 rm(list=ls())
+
+devtools::load_all("~/projects/dissertation/PHM")
 
 set.seed(20261208)
 
@@ -83,6 +87,63 @@ plot_consolidated <- plotDensity2D(params_consolidated,
   ggtitle(paste0("Consolidated Density: ", length(params_consolidated), " components"),
           paste0("KL = ", round(kl_consolidated, 4)))
 
-ggarrange(plot_base, plot_consolidated, ncol=2)
+plt <- ggarrange(plot_base, plot_consolidated, ncol=2)
+plt
 ggsave("~/projects/dissertation/PHM/docs/figures/density_estimation/consolidation.png",
+       plot=plt,
        width=6, height=3)
+ggsave("~/projects/dissertation/PHM/docs/figures/density_estimation/consolidation.eps",
+       plot=plt,
+       width=6, height=3)
+
+
+## Time evaluation
+n_reps <- 100
+phm_args <- list()
+
+runPHM <- function(pl) do.call(PHMv2, c(list(paramsList = pl), phm_args))
+
+## Benchmark
+bm <- microbenchmark(
+  params              = runPHM(params),
+  params_consolidated = runPHM(params_consolidated),
+  times = n_reps,
+  unit  = "s"
+)
+
+print(bm, "relative")
+
+bm_temp <- bm
+bm_temp$expr <- ifelse(bm_temp$expr == "params", "Original", "Consolidated")
+bm_temp$expr <- factor(bm_temp$expr, levels=rev(sort(unique(bm_temp$expr))))
+
+ggplot(bm_temp, aes(x=expr, y=time/1000000000, group=expr)) +
+  theme_bw() +
+  geom_boxplot() +
+  geom_jitter(width=0.3, height=0, size=0.5, alpha=0.5) +
+  ylab("Time (s)") +
+  xlab("Density Estimate")
+
+peakMemory <- function(f, ...) {
+  g0 <- gc(reset = TRUE)               # reset the "max used" counters
+  base <- sum(g0[, 2])                 # MB in use before the call
+  result <- f(...)
+  peak <- sum(gc()[, 6]) - base        # column 6 = "max used" (MB)
+  list(result = result, peak_mb = peak)
+}
+
+out_orig <- peakMemory(runPHM, pl = params)
+out_cons <- peakMemory(runPHM, pl = params_consolidated)
+
+out_orig$peak_mb
+out_cons$peak_mb
+
+## Compare PHM
+phm_orig <- runPHM(params)
+phm_cons <- runPHM(params_consolidated)
+
+htmp_orig <- plotPHMv2Heatmap(phm_orig, displayAxis = "none", scaleAxis = T) + ggtitle("PHM: Original Density")
+htmp_cons <- plotPHMv2Heatmap(phm_cons, displayAxis = "none", scaleAxis = T) + ggtitle("PHM: Consolidated Density")
+htmp <- ggarrange(htmp_orig, htmp_cons, ncol=2)
+htmp
+
