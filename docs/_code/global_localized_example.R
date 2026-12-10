@@ -3,6 +3,7 @@ library(PHM)
 
 rm(list=ls())
 
+data("density_example", package="PHM")
 
 ## A single mixture fit to all of density_example (G = 1:25 to start, widened if needed)
 globalDensityEstimation(X=density_example)

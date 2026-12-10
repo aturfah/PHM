@@ -17,6 +17,8 @@ Some example function calls are provided below. For a more detailed description 
 library(PHM) ## Also loads density_example
 library(mclust)
 
+data("density_example", package="PHM")
+
 ## A single mixture fit to all of density_example (G = 1:25 to start, widened if needed)
 globalDensityEstimation(X=density_example)
 
@@ -64,6 +66,8 @@ Some example calls for the localized density estimation are provided below. Note
 library(PHM) ## Also loads density_example
 library(dbscan) ## For HDBSCAN
 library(ClusterR) ## For k-means
+
+data("density_example", package="PHM")
 
 ## Clustering Functions
 kmeansClusterFunc <- function(X, K, num_init=1, seed=1, ...) {
