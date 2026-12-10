@@ -507,6 +507,7 @@ distanceWeightFunc <- function(X, partition, removeSelfDistance=F, scaling=1, ag
 #'               densityLevels = c(0.01, 0.05), colorDensity = TRUE)
 #'
 #' @importFrom ggplot2 .data
+#' @export 
 plotDensity2D <- function(paramsList,
                           X = NULL,
                           partition = NULL,
