@@ -151,6 +151,7 @@ globalDensityEstimation <- function(X,
 #' @param weightFuncParams List of additional parameters to be passed to weightFunc.
 #' @param weightThreshold For weighted GMM, ignore observations with weight below this value.
 #' @param preserveClusters Whether to keep the components for a partition together or to treat them separately
+#' @param ... Additional parameters passed to [mclust::Mclust()], such as `G` and `modelNames`
 #' 
 #' @examples
 #' set.seed(1)

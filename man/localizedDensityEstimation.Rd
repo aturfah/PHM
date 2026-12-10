@@ -66,8 +66,7 @@ Ignored if \code{saveDir} is \code{NULL}.}
 
 \item{verbose}{Verbosity level for print statements. \code{TRUE}/\code{FALSE} print all or none. See \code{\link[=verbosityPrint]{verbosityPrint()}}.}
 
-\item{...}{Further arguments to \code{\link[=fitDensityReplicate]{fitDensityReplicate()}}, such as \code{G},
-\code{modelNames}, \code{GStep}, \code{GMax} and \code{stage2Init}.}
+\item{...}{Additional parameters passed to \code{\link[mclust:Mclust]{mclust::Mclust()}}, such as \code{G} and \code{modelNames}}
 }
 \description{
 Fits \code{M} Gaussian mixture models, each to a (sub)sample of \code{X}, and pools
