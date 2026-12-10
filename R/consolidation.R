@@ -267,6 +267,7 @@ computePairwisePmcMatrix <- function(paramsList,
 #'
 #' @param paramsList List containing lists with each component GMM parameters. Each component must be a single Gaussian. See `generateDistbnFunc` for format of components.
 #' @param pmcMatrix \eqn{K \times K} pairwise \eqn{P_{\rm mc}} matrix, e.g. the `mat` element from [computePairwisePmcMatrix()]. If `NULL`, automatically computes using [computePairwisePmcMatrix()].
+#' @param thresholdSearch \eqn{P_{\rm mc}} threshold for pairwise \eqn{P_{\rm mc}} matrix construction. See `threshold` argument of [computePairwisePmcMatrix()].
 #' @param threshold \eqn{P_{\rm mc}} threshold for component consolidation. Any pairs of components with \eqn{P_{\rm mc}} > threshold will be combined. Default is 0.45.
 #' @param verbose Verbosity level for print statements. \code{TRUE}/\code{FALSE} print all or none. See [verbosityPrint()].
 #' @param ... Additional parameters passed to [computePairwisePmcMatrix()].
@@ -274,10 +275,10 @@ computePairwisePmcMatrix <- function(paramsList,
 #' @return List of component parameters in the same format as `paramsList`. Merged components come first, followed by the unmerged components in their original order.
 #'
 #' @export
-consolidateParams <- function(paramsList, pmcMatrix=NULL, threshold=0.45, verbose=F, ...) {
+consolidateParams <- function(paramsList, pmcMatrix=NULL, thresholdSearch=0.44, threshold=0.45, verbose=F, ...) {
   ## Compute pmcMatrix if not provided
   if (is.null(pmcMatrix)) {
-    pmcMatrix <- computePairwisePmcMatrix(paramsList, threshold=threshold, verbose=verbose, ...)
+    pmcMatrix <- computePairwisePmcMatrix(paramsList, threshold=thresholdSearch, verbose=verbose, ...)
     pmcMatrix <- pmcMatrix$mat
   }
 
