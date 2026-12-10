@@ -41,7 +41,7 @@ Finally, the `verbose` parameter controls the verbosity level of the output. Mor
 
 ## 2-D Example with Ensemble Density Estimation
 
-The data consist of 2,000 observations drawn from a mixture of three Gaussian components. The initial density estimate is produced using the global density estimation scheme with $\rho=0.5$ and $M=10$, resulting in a mixture density of 50 components. Running the consolidation procedure with the default parameters, reduces the distribution to five components.
+The data consist of 2,000 observations drawn from a mixture of three Gaussian components. The initial density estimate is produced using the global density estimation scheme with $\rho=0.5$ and $M=10$, resulting in a mixture density of 50 components. Running the consolidation procedure with the default parameters reduces the distribution to five components.
 
 We observe that the KL Divergence of the two mixture distributions are nearly identical, both in the range of $5\times 10^{-3}$. In addition, examining the PHM algorithm output for both density estimates reveals that the ability to recover the structure in the data is not compromised by the consolidation, as seen from the heatmaps. However, running the PHM algorithm on the original density took 8.7x as long (75.9s vs. 8.7s) and used 3.7x the peak memory (2,148MB vs. 583MB) of the consolidated density. 
 
@@ -52,8 +52,6 @@ We observe that the KL Divergence of the two mixture distributions are nearly id
 
 The code to replicate these results is provided below.
 
-
-The code to generate this figure is provided below
 ```
 ## Example for Consolidation
 library(PHM)
