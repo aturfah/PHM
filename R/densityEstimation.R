@@ -580,7 +580,7 @@ plotDensity2D <- function(paramsList,
   if (!is.null(X)) {
     plt <- plt +
       ggplot2::geom_point(ggplot2::aes(x = .data$X1, y = .data$X2, color = .data$part),
-                          data = pts, alpha = 0.5) +
+                          data = pts) +
       ggplot2::scale_color_manual(values = colors)
   }
   
