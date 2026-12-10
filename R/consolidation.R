@@ -344,6 +344,8 @@ consolidateParams <- function(paramsList, pmcMatrix=NULL, thresholdSearch=0.44, 
     means <- lapply(v, function(vv) vv$mean)
     vars <- lapply(v, function(vv) vv$var)
 
+    verbosityPrint("Component Group Size:", length(v), "| Weight:", round(sum(probs), 3), vValue=verbose, vLevel=2)
+
     ## Combine means
     mu <- lapply(1:length(probs), function(idx) {
       probs[idx] * means[[idx]] / sum(probs)
