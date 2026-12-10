@@ -58,7 +58,7 @@ The cluster-specific distributions are estimated as a mixture density, leading t
 
 This function implements an ensemble density estimation procedure (with subagging) with the same parameterization as `globalDensityEstimation()` described above. In this case, the procedure described above is applied across the ensemble replicates, each producing its own partition and corresponding mixture density. 
 
-Some example calls for the localized density estimation are provided below.
+Some example calls for the localized density estimation are provided below. Note that the `hdbscanClusterFunc()` assigns each noise point to a singleton cluster, which can cause density estimation to fail due insufficient observations.
 
 ```
 library(PHM) ## Also loads density_example
