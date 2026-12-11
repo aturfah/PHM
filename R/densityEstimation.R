@@ -438,7 +438,12 @@ distanceWeightFunc <- function(X, partition, removeSelfDistance=F, scaling=1, ag
 #'   points. If \code{NULL}, all points get the first color.
 #' @param colors Character vector of colors. Used for the points and, when
 #'   \code{colorDensity = TRUE}, for the contours. Defaults to the 12-color
-#'   \code{RColorBrewer} "Paired" palette.
+#'   \code{RColorBrewer} "Paired" palette. Clusters take colors in
+#'   \code{paramsList} order. If any \code{partition} label matches a cluster
+#'   \code{class}, points with that label get the same color as the cluster,
+#'   and partition labels that match no class take the colors after the
+#'   clusters'. Otherwise the partition levels take colors from the start of
+#'   \code{colors}, in factor-level order.
 #' @param xlim,ylim Length-2 numeric vectors giving the plot window, which is
 #'   also the region where densities are evaluated. If \code{NULL}, each is
 #'   taken from the range of \code{X}, padded by \code{margin}. Both are
@@ -488,8 +493,10 @@ distanceWeightFunc <- function(X, partition, removeSelfDistance=F, scaling=1, ag
 #' }
 #' \strong{Warnings}
 #' \itemize{
-#'   \item \code{partition} has more levels than \code{colors}. A warning is
-#'     issued, and printing the plot will then fail in
+#'   \item \code{partition} needs more colors than \code{colors} has (when
+#'     labels match classes, this counts the clusters plus the partition
+#'     labels that are not classes). A warning is issued, and printing the
+#'     plot will then fail in
 #'     \code{scale_color_manual()} ("Insufficient values in manual scale").
 #'     Supply a longer \code{colors} vector.
 #'   \item \code{colorDensity = TRUE} but there are more clusters than
@@ -568,8 +575,35 @@ plotDensity2D <- function(paramsList,
       stop("partition must have length nrow(X)")
     pts <- data.frame(X1 = X[, 1], X2 = X[, 2],
                       part = factor(if (is.null(partition)) 1 else partition))
-    if (nlevels(pts$part) > length(colors))
+  }
+
+  ## ---- Colors: one label, one color ----
+  # If any partition label matches a paramsList class, points and contours
+  # share a color map: classes take colors in paramsList order, and partition
+  # labels that are not classes take the colors after them. Otherwise points
+  # and contours each take colors from the start of `colors`.
+  densityColors <- stats::setNames(colors[seq_along(density_classes)],
+                                   density_classes)
+  if (!is.null(X)) {
+    alignColors <- !is.null(partition) &&
+      any(levels(pts$part) %in% density_classes)
+    colorLabels <- if (alignColors) {
+      union(density_classes, levels(pts$part))
+    } else {
+      levels(pts$part)
+    }
+    if (alignColors) {
+      # Order legend entries like paramsList
+      pts$part <- factor(pts$part,
+                         levels = intersect(colorLabels, levels(pts$part)))
+    }
+    if (length(colorLabels) > length(colors)) {
       warning("More partition levels than colors provided")
+      pointColors <- colors
+    } else {
+      pointColors <- stats::setNames(
+        colors[match(levels(pts$part), colorLabels)], levels(pts$part))
+    }
   }
   
   ## ---- Limits: pad by a fraction of the data range ----
@@ -616,7 +650,7 @@ plotDensity2D <- function(paramsList,
              data = pts),
         pointArgs
       )) +
-      ggplot2::scale_color_manual(values = colors)
+      ggplot2::scale_color_manual(values = pointColors)
   }
 
   useDensityColor <- colorDensity && length(density_classes) <= length(colors)
@@ -642,7 +676,7 @@ plotDensity2D <- function(paramsList,
     contourDefaults
   ))
   if (useDensityColor)
-    plt <- plt + ggplot2::scale_color_manual(values = colors)
+    plt <- plt + ggplot2::scale_color_manual(values = densityColors)
   
   plt +
     ggplot2::coord_cartesian(xlim = xlim, ylim = ylim) +
