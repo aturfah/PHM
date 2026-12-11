@@ -7,6 +7,7 @@
 consolidateParams(
   paramsList,
   pmcMatrix = NULL,
+  thresholdSearch = 0.44,
   threshold = 0.45,
   verbose = F,
   ...
@@ -16,6 +17,8 @@ consolidateParams(
 \item{paramsList}{List containing lists with each component GMM parameters. Each component must be a single Gaussian. See \code{generateDistbnFunc} for format of components.}
 
 \item{pmcMatrix}{\eqn{K \times K} pairwise \eqn{P_{\rm mc}} matrix, e.g. the \code{mat} element from \code{\link[=computePairwisePmcMatrix]{computePairwisePmcMatrix()}}. If \code{NULL}, automatically computes using \code{\link[=computePairwisePmcMatrix]{computePairwisePmcMatrix()}}.}
+
+\item{thresholdSearch}{\eqn{P_{\rm mc}} threshold for pairwise \eqn{P_{\rm mc}} matrix construction. See \code{threshold} argument of \code{\link[=computePairwisePmcMatrix]{computePairwisePmcMatrix()}}.}
 
 \item{threshold}{\eqn{P_{\rm mc}} threshold for component consolidation. Any pairs of components with \eqn{P_{\rm mc}} > threshold will be combined. Default is 0.45.}
 

@@ -1,6 +1,6 @@
 # PHM: software package for multi-resolution clustering
 
-**Version 1.0**
+**Version 1.1**
 
 This package implements the PHM algorithm for multiresolution and consensus clustering analysis, as well as its associated visualizations. 
 The method and computational procedures are described in [Turfah and Wen (2025)](https://www.biorxiv.org/content/10.1101/2025.06.13.659529v1) and [Turfah and Wen (2026)](https://arxiv.org/abs/2611.32945).

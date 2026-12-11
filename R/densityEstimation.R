@@ -151,6 +151,7 @@ globalDensityEstimation <- function(X,
 #' @param weightFuncParams List of additional parameters to be passed to weightFunc.
 #' @param weightThreshold For weighted GMM, ignore observations with weight below this value.
 #' @param preserveClusters Whether to keep the components for a partition together or to treat them separately
+#' @param ... Additional parameters passed to [mclust::Mclust()], such as `G` and `modelNames`
 #' 
 #' @examples
 #' set.seed(1)
@@ -437,7 +438,12 @@ distanceWeightFunc <- function(X, partition, removeSelfDistance=F, scaling=1, ag
 #'   points. If \code{NULL}, all points get the first color.
 #' @param colors Character vector of colors. Used for the points and, when
 #'   \code{colorDensity = TRUE}, for the contours. Defaults to the 12-color
-#'   \code{RColorBrewer} "Paired" palette.
+#'   \code{RColorBrewer} "Paired" palette. Clusters take colors in
+#'   \code{paramsList} order. If any \code{partition} label matches a cluster
+#'   \code{class}, points with that label get the same color as the cluster,
+#'   and partition labels that match no class take the colors after the
+#'   clusters'. Otherwise the partition levels take colors from the start of
+#'   \code{colors}, in factor-level order.
 #' @param xlim,ylim Length-2 numeric vectors giving the plot window, which is
 #'   also the region where densities are evaluated. If \code{NULL}, each is
 #'   taken from the range of \code{X}, padded by \code{margin}. Both are
@@ -456,6 +462,17 @@ distanceWeightFunc <- function(X, partition, removeSelfDistance=F, scaling=1, ag
 #' @param textSize Base text size passed to \code{ggplot2::element_text()}.
 #' @param legendPosition Passed to \code{ggplot2::theme(legend.position = )};
 #'   default \code{"none"}.
+#' @param pointArgs Named list of extra arguments passed to
+#'   \code{ggplot2::geom_point()} for the observations, e.g.
+#'   \code{list(size = 0.5, alpha = 0.3)}. Ignored when \code{X} is
+#'   \code{NULL}. A fixed \code{color}/\code{colour} here overrides the
+#'   partition coloring.
+#' @param contourArgs Named list of extra arguments passed to
+#'   \code{ggplot2::geom_contour()} for the densities, e.g.
+#'   \code{list(linetype = "dashed", alpha = 0.7)}. Values here override the
+#'   defaults: \code{linewidth} takes precedence over
+#'   \code{densityLevelWidth}, and \code{color}/\code{colour} replaces black
+#'   (or the per-cluster colors when \code{colorDensity = TRUE}).
 #'
 #' @return A \code{ggplot} object.
 #'
@@ -467,14 +484,19 @@ distanceWeightFunc <- function(X, partition, removeSelfDistance=F, scaling=1, ag
 #'   \item \code{partition} does not have length \code{nrow(X)}.
 #'   \item \code{X} is \code{NULL} and either \code{xlim} or \code{ylim} is
 #'     missing.
+#'   \item \code{pointArgs} or \code{contourArgs} is not a list, has unnamed
+#'     elements, or sets \code{mapping}, \code{data} or (for contours)
+#'     \code{breaks}; use \code{densityLevels} for the contour breaks.
 #'   \item A cluster's \code{mean} or \code{var} has the wrong shape, or a
 #'     covariance matrix is not symmetric positive definite. The error then
 #'     comes from \code{mvtnorm::dmvnorm()}.
 #' }
 #' \strong{Warnings}
 #' \itemize{
-#'   \item \code{partition} has more levels than \code{colors}. A warning is
-#'     issued, and printing the plot will then fail in
+#'   \item \code{partition} needs more colors than \code{colors} has (when
+#'     labels match classes, this counts the clusters plus the partition
+#'     labels that are not classes). A warning is issued, and printing the
+#'     plot will then fail in
 #'     \code{scale_color_manual()} ("Insufficient values in manual scale").
 #'     Supply a longer \code{colors} vector.
 #'   \item \code{colorDensity = TRUE} but there are more clusters than
@@ -507,6 +529,7 @@ distanceWeightFunc <- function(X, partition, removeSelfDistance=F, scaling=1, ag
 #'               densityLevels = c(0.01, 0.05), colorDensity = TRUE)
 #'
 #' @importFrom ggplot2 .data
+#' @export 
 plotDensity2D <- function(paramsList,
                           X = NULL,
                           partition = NULL,
@@ -519,8 +542,24 @@ plotDensity2D <- function(paramsList,
                           densityLevelWidth = 0.5,
                           colorDensity = FALSE,
                           textSize = 8,
-                          legendPosition = "none") {
-  
+                          legendPosition = "none",
+                          pointArgs = list(),
+                          contourArgs = list()) {
+
+  ## ---- Extra geom arguments ----
+  checkGeomArgs <- function(args, argName, reserved) {
+    if (!is.list(args)) stop(argName, " must be a list")
+    if (length(args) > 0 &&
+        (is.null(names(args)) || any(names(args) == "")))
+      stop("All elements of ", argName, " must be named")
+    bad <- intersect(names(args), reserved)
+    if (length(bad) > 0)
+      stop(argName, " cannot set: ", paste(bad, collapse = ", "))
+    invisible(NULL)
+  }
+  checkGeomArgs(pointArgs, "pointArgs", c("mapping", "data"))
+  checkGeomArgs(contourArgs, "contourArgs", c("mapping", "data", "breaks"))
+
   ## ---- Component names ----
   density_classes <- vapply(seq_along(paramsList), function(i) {
     cl <- paramsList[[i]]$class
@@ -536,8 +575,35 @@ plotDensity2D <- function(paramsList,
       stop("partition must have length nrow(X)")
     pts <- data.frame(X1 = X[, 1], X2 = X[, 2],
                       part = factor(if (is.null(partition)) 1 else partition))
-    if (nlevels(pts$part) > length(colors))
+  }
+
+  ## ---- Colors: one label, one color ----
+  # If any partition label matches a paramsList class, points and contours
+  # share a color map: classes take colors in paramsList order, and partition
+  # labels that are not classes take the colors after them. Otherwise points
+  # and contours each take colors from the start of `colors`.
+  densityColors <- stats::setNames(colors[seq_along(density_classes)],
+                                   density_classes)
+  if (!is.null(X)) {
+    alignColors <- !is.null(partition) &&
+      any(levels(pts$part) %in% density_classes)
+    colorLabels <- if (alignColors) {
+      union(density_classes, levels(pts$part))
+    } else {
+      levels(pts$part)
+    }
+    if (alignColors) {
+      # Order legend entries like paramsList
+      pts$part <- factor(pts$part,
+                         levels = intersect(colorLabels, levels(pts$part)))
+    }
+    if (length(colorLabels) > length(colors)) {
       warning("More partition levels than colors provided")
+      pointColors <- colors
+    } else {
+      pointColors <- stats::setNames(
+        colors[match(levels(pts$part), colorLabels)], levels(pts$part))
+    }
   }
   
   ## ---- Limits: pad by a fraction of the data range ----
@@ -579,30 +645,38 @@ plotDensity2D <- function(paramsList,
   
   if (!is.null(X)) {
     plt <- plt +
-      ggplot2::geom_point(ggplot2::aes(x = .data$X1, y = .data$X2, color = .data$part),
-                          data = pts, alpha = 0.5) +
-      ggplot2::scale_color_manual(values = colors)
+      do.call(ggplot2::geom_point, c(
+        list(mapping = ggplot2::aes(x = .data$X1, y = .data$X2, color = .data$part),
+             data = pts),
+        pointArgs
+      )) +
+      ggplot2::scale_color_manual(values = pointColors)
   }
-  
+
   useDensityColor <- colorDensity && length(density_classes) <= length(colors)
   if (colorDensity && !useDensityColor)
     warning("Not enough colors for density classes; drawing contours in black.")
-  
+
+  contourDefaults <- list(data = dens_df, breaks = densityLevels,
+                          linewidth = densityLevelWidth)
   if (useDensityColor) {
     if (!is.null(X)) plt <- plt + ggnewscale::new_scale_color()
-    plt <- plt +
-      ggplot2::geom_contour(ggplot2::aes(x = .data$X, y = .data$Y, z = .data$value,
-                                         group = .data$name, color = .data$name),
-                            data = dens_df, breaks = densityLevels,
-                            linewidth = densityLevelWidth) +
-      ggplot2::scale_color_manual(values = colors)
+    contourMapping <- ggplot2::aes(x = .data$X, y = .data$Y, z = .data$value,
+                                   group = .data$name, color = .data$name)
   } else {
-    plt <- plt +
-      ggplot2::geom_contour(ggplot2::aes(x = .data$X, y = .data$Y, z = .data$value,
-                                         group = .data$name),
-                            data = dens_df, breaks = densityLevels,
-                            linewidth = densityLevelWidth, color = "black")
+    contourMapping <- ggplot2::aes(x = .data$X, y = .data$Y, z = .data$value,
+                                   group = .data$name)
+    # Default black, unless the user supplied their own color
+    if (!any(c("color", "colour") %in% names(contourArgs)))
+      contourDefaults$color <- "black"
   }
+  contourDefaults[names(contourArgs)] <- contourArgs
+  plt <- plt + do.call(ggplot2::geom_contour, c(
+    list(mapping = contourMapping),
+    contourDefaults
+  ))
+  if (useDensityColor)
+    plt <- plt + ggplot2::scale_color_manual(values = densityColors)
   
   plt +
     ggplot2::coord_cartesian(xlim = xlim, ylim = ylim) +
