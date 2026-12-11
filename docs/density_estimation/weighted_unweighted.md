@@ -3,7 +3,7 @@
 This page describes how to set up the localized density estimation, and constructing custom `weightFunc` methods.
 Broadly speaking, localized density estimation adopts a divide-and-conquer strategy for density estimation, constructing density estimates for well-separated regions (as defined by a partition) separately. We incorporate a weighted density estimation scheme to introduce ambiguitry in cluster assignments for observations near cluster boundaries.
 
-For more details on the `localizedDensityEstimation` function, please see the [Global and Localized Density Estimation Page](density_estimation/global_localized.md).
+For more details on the `localizedDensityEstimation` function, please see the [Global and Localized Density Estimation Page](global_localized.md).
 
 ## Implementing Functions for Localized Density Estimation
 
