@@ -149,12 +149,13 @@ density_kdist <- localizedDensityEstimation(
 )
 ```
 
-Below we visualize the cluster-estimated densities for the three density estimation procedures (top row). We also visualize the mixture density discarding the cluster labels (bottom row), using the `decomposeParams` function. The code to produce this plot is shown below
+Below we visualize the cluster-estimated densities for the three density estimation procedures (top row). We also visualize the mixture density discarding the cluster labels (bottom row), using the `decomposeParams` function. Note that in the weighted scheme, the cluster densities along the boundaries are pulled into  the other clusters, as can be seen in the "X" as along the outer circle. Also note that in the weighted density schemes, some of the clusters along the circle have densities extending into the center blob; this is because there are some points of those clusters adjacent to the center blob cluster, so the inner points are assigned some "weight" to the outer ring clusters.
 
 <center>
 <img src="../figures/density_estimation/weighted_unweighted.png" width="80%">
 </center>
 
+The code to produce this plot is shown below
 
 ```
 library(ggpubr)
