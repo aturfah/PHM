@@ -12,7 +12,7 @@ For the $k$-means and hierarchical clustering partitions we use the `localizedDe
 In all cases, the PHM algorithm correctly recovers the double ring structure at $K=2$. 
 The procedure first combines clusters within the respective rings, only combining the two rings in the final merge.
 For example, the GMM dendrogram at $K=2$ has clusters 1, 2, 3, and 5 (the inner ring) in a separate branch from clusters 4, 6, 7, 8, 9, 10 (the outer ring).
-Also note that the height of the final across-ring merge is much greater than those which merge within-ring, suggesting the final merge captures structures at a much lower resolution than the previous ones.
+Also note that the height of the final across-ring merge is much greater than those of the within-ring merges, suggesting the final merge captures structures at a much lower resolution than the previous ones.
 These inferences can also be drawn from the heatmaps, where the rings appear as two distinct blocks with high similarity between clusters within the rings.
 
 <center>
@@ -23,7 +23,7 @@ The code to generate these results is shown below.
 
 ## Preliminaries: Libraries and Helper Functions
 
-Here, in addition to setting up the environment and loading the relevant libraries, we set hyperparameters and helper functions for the downstream analysis
+Here, in addition to setting up the environment and loading the relevant libraries, we set hyperparameters and define clustering functions for the downstream analysis.
 
 - `G` and `Gmax`: The range and maximum number of clusters/components for the GMM, $k$-means and hierarchical clustering solutions
 - `silhouetteKmeans` and `silhouetteHclust`: Functions to select $K$ for the respective clustering method based on the silhouette score. Parameterized to be passed to `localizedDensityEstimation()`.
@@ -93,7 +93,7 @@ hcl <- hclust(dist_data, method="ward.D2")
 
 ## Cluster Solutions at K=2 and chosen via criteria
 
-In addition to fitting the cluster solutions at $K=2$, we also choose a GMM as well as $k$-means and hierarchical clustering solution based on BIC and silhouette coefficient, respectively.
+In addition to fitting the cluster solutions at $K=2$, the code below fits the GMM solution (with components from range `G`) based on BIC as well as produces $k$-means and hierarchical clustering partitions using the silhouette coefficient.
 
 ```
 ## Solutions at K=2
@@ -166,8 +166,11 @@ phm_local_kcl <- PHMv2(dens_local_kcl,
 
 ## Visualizations and Figure Generation
 
-Note that for the partition plots, the code below passes `densityLevels=0` to suppress the density contours in `plotDensity2D`.
-The provided density is effectively ignored (outside of label generation), the function used in this way will only display the partition.
+The code below generates the figure of results shown above.
+Note that for the partition plots, the code below uses `densityLevels=0` to suppress the density contours in `plotDensity2D`.
+The provided density is effectively ignored, the function used in this way will only display the partition.
+`ggplot2` will warn that no contours were generated, which is expected behavior.
+Note that the density parameters are still used for the label generation (when `displayDensityClasses=T`), so for the `plt_global` and `plt_local_*` figures the correct density parameters must be provided.
 
 ```
 plot_theme <- theme(text = element_text(size=7),
