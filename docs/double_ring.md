@@ -25,7 +25,7 @@ The code to generate these results is shown below.
 
 Here, in addition to setting up the environment and loading the relevant libraries, we set hyperparameters and helper functions for the downstream analysis
 
-- `G` and `Gmax`: The maximum number of clusters/components for the GMM, $k$-means and hierarchical clustering solutions
+- `G` and `Gmax`: The range and maximum number of clusters/components for the GMM, $k$-means and hierarchical clustering solutions
 - `silhouetteKmeans` and `silhouetteHclust`: Functions to select $K$ for the respective clustering method based on the silhouette score. Parameterized to be passed to `localizedDensityEstimation()`.
 - `hcl`: The hierarchical clustering solution is precomputed so it may be passed to `silhouetteHclust` without being recomputed.
 
@@ -125,7 +125,7 @@ part_local_kcl <- silhouetteKmeans(double_ring,
 
 Here, we fit a localized density estimate based on the $k$-means and hierarchical clustering partitions.
 Note that the results below use a distance scaling factor of 2 for the weighting scheme (rather than the default 1). 
-The results are nearly identical without this scaling factor, this value was chosen to speed up the density estimation by reducing the number of out-of-cluster points used.
+The results are nearly identical without this scaling factor, the value was chosen ad-hoc to speed up the density estimation by reducing the number of out-of-cluster points used considered (increasing the distances reduces their out-of-cluster weight, causing more observations to fall below the default weight threshold of 0.005).
 Without the increased scaling factor, a cluster with 719 observations will use around 3,500 total points for density estimation, while only having a total assigned weight of 710 across all those observations.
 
 ```
@@ -164,11 +164,10 @@ phm_local_kcl <- PHMv2(dens_local_kcl,
                        verbose=T)
 ```
 
-## Visualizations
+## Visualizations and Figure Generation
 
-The functions below generate the plots for the figure above.
 Note that for the partition plots, the code below passes `densityLevels=0` to suppress the density contours in `plotDensity2D`.
-Regardless of the density provided, the function used in this way will display the partition; the provided density is effectively ignored.
+The provided density is effectively ignored (outside of label generation), the function used in this way will only display the partition.
 
 ```
 plot_theme <- theme(text = element_text(size=7),
