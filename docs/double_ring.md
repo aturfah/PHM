@@ -130,7 +130,7 @@ dens_local_kcl <- localizedDensityEstimation(
 )
 ```
 
-## Running PHM Algorithm on Densities
+## Running the PHM Algorithm
 ```
 phm_global <- PHMv2(dens_global,
                     verbose=T)
@@ -151,28 +151,21 @@ density_levels <- c(0) # Suppress density levels; will trigger warnings
 point_args <- list(alpha=0.5, size=0.3)
 label_args <- list(size=2.5)
 
-## K=2 visualizations
+
+## K=2 visualizations; uses trick w/ density_levels = 0 to suppress density
 plt_mcl_2 <- plotDensity2D(
-  constructPmcParamsMclust(mcl_2), 
-  double_ring, 
-  mcl_2$classification, 
+  constructPmcParamsMclust(mcl_2), double_ring, mcl_2$classification, 
   densityLevels = density_levels) + 
-  plot_theme +  
-  ggtitle("GMM")
+  plot_theme +  ggtitle("GMM")
 plt_hcl_2 <- plotDensity2D(
-  constructPmcParamsMclust(mcl_2), 
-  double_ring, 
-  hcl_2, 
+  constructPmcParamsMclust(mcl_2), double_ring, hcl_2, 
   densityLevels = density_levels) + 
-  plot_theme +  
-  ggtitle("Hier. Clust")
+  plot_theme +  ggtitle("Hier. Clust")
 plt_kcl_2 <- plotDensity2D(
-  constructPmcParamsMclust(mcl_2), 
-  double_ring, 
-  kcl_2, 
+  constructPmcParamsMclust(mcl_2), double_ring, kcl_2, 
   densityLevels = density_levels) + 
-  plot_theme +  
-  ggtitle("k-means")
+  plot_theme + ggtitle("k-means")
+
 
 ## Silhouette/BIC Solutions
 plt_global <- plotDensity2D(
