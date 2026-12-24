@@ -1,171 +1,253 @@
-# Double Ring
+# Simulated Example: Double Ring
 
-Load the packages and call the data
+This example uses the simulated `double_ring` dataset, provided in the PHM package, consisting of 5,000 observations drawn from two concentric rings.
+We consider three clustering methods in this example: Gaussian Mixture Models, hierarchical clustering with the Ward linkage, and $k$-means (corresponding to the rows of the figure below).
+Due to the nonlinear nature of the structure, these methods fail to recover the underlying structure, even if $K=2$ is correctly specified, as can be seen in the left-most column.
+When $K$ is chosen from a range of values using a cluster selection criterion (e.g., Silhouette score, BIC), the methods over-cluster the data and select the largest value considered ($K=10$), as seen in the second column.
+
+Starting from these over-clustered solutions, we can use the PHM algorithm to recover the true underlying structure. 
+The GMM (fit using `globalDensityEstimation`) can be passed directly into the `PHMv2()` function.
+For the $k$-means and hierarchical clustering partitions we use the `localizedDensityEstimation()` function with a distance-based weighting scheme (`distanceWeightFunc()`) to obtain the density estimates for the clusters. For more details on the density estimation procedures, please see the [Density Estimation Page](density_estimation/global_localized.md).
+
+In all cases, the PHM algorithm correctly recovers the double ring structure at $K=2$. 
+The procedure first combines clusters within the respective rings, only combining the two rings in the final merge.
+For example, the GMM dendrogram at $K=2$ has clusters 1, 2, 3, and 5 (the inner ring) in a separate branch from clusters 4, 6, 7, 8, 9, 10 (the outer ring).
+Also note that the height of the final across-ring merge is much greater than those of the within-ring merges, suggesting the final merge captures structures at a much lower resolution than the previous ones.
+These inferences can also be drawn from the heatmaps, where the rings appear as two distinct blocks with high similarity between clusters within the rings.
+
+<center>
+<img class="figure" src="figures/double_ring/full_vis.png" alt="Alt Text" width="800px">
+</center>
+
+The code to generate these results is shown below.
+
+## Preliminaries: Libraries and Helper Functions
+
+Here, in addition to setting up the environment and loading the relevant libraries, we set hyperparameters and define clustering functions for the downstream analysis.
+
+- `G` and `Gmax`: The range and maximum number of clusters/components for the GMM, $k$-means and hierarchical clustering solutions
+- `silhouetteKmeans` and `silhouetteHclust`: Functions to select $K$ for the respective clustering method based on the silhouette score. Parameterized to be passed to `localizedDensityEstimation()`.
+- `hcl`: The hierarchical clustering solution is precomputed so it may be passed to `silhouetteHclust` without being recomputed.
 
 ```
 library(PHM)
 library(mclust)
 library(ClusterR)
-library(ggpubr)
-library(dplyr)
-library(tidyr)
 library(ggplot2)
+library(ggpubr)
 
-data("double_ring", package="PHM")
-```
+data(double_ring, package="PHM")
 
-Test models with 2 clusters
+## Set limits for global density estimation + cluster search
+GMax <- 10
+G <- 1:GMax
 
-```
+silhouetteKmeans <- function(X, K_range=2:GMax, num_init=1, seed=1) {
+  max_sil <- -Inf
+  max_soln <- NULL
+  
+  if (length(K_range)==1) {
+    return(KMeans_rcpp(X, K_range, num_init = num_init, seed = seed)$clusters)
+  }
+  
+  for (K in K_range) {
+    clust <- KMeans_rcpp(X, K, num_init = num_init, seed = seed)$clusters
+    sil <- silhouette_of_clusters(X, clust)$silhouette_global_average
+    
+    if (sil > max_sil) {
+      max_sil <- sil
+      max_soln <- clust
+    }
+  }
+  
+  max_soln
+}
+
+silhouetteHclust <- function(X, K_range=2:GMax, seed=1, hcl=NULL) {
+  if (is.null(hcl)) {
+    dist_data <- dist(X, method="euclidean")
+    hcl <- hclust(dist_data, method="ward.D2")
+  }
+  max_sil <- -Inf
+  max_soln <- NULL
+  
+  if (length(K_range) == 1) return(cutree(hcl, K_range))
+
+  for (K in K_range) {
+    clust <- cutree(hcl, k=K)
+    sil <- silhouette_of_clusters(X, clust)$silhouette_global_average
+    
+    if (sil > max_sil) {
+      max_sil <- sil
+      max_soln <- clust
+    }
+  }
+  
+  max_soln
+}
+
+## Partitioning methods
 dist_data <- dist(double_ring, method="euclidean")
 hcl <- hclust(dist_data, method="ward.D2")
-hcl_2 <- cutree(hcl, 2)
-gmm_2 <- Mclust(double_ring, G=2)
-kcl_2 <- KMeans_rcpp(double_ring, 2, num_init = 5)
-
-plt_hcl_2 <- data_plot(double_ring, hcl_2, "Set1") + ggtitle("Hier. Clust")
-plt_gmm_2 <- data_plot(double_ring, gmm_2$classification, "Set1") + ggtitle("GMM")
-plt_kcl_2 <- data_plot(double_ring, kcl_2$clusters, "Set1") + ggtitle("k-means")
 ```
 
-<center>
-<img class="figure" src="figures/double_ring/double_ring_2.png" alt="Alt Text" width=750>
-</center>
+## Cluster Solutions at K=2 and chosen via criteria
 
-Fit the models to the data
+In addition to fitting the cluster solutions at $K=2$, the code below fits the GMM solution (with components from range `G`) based on BIC as well as produces $k$-means and hierarchical clustering partitions using the silhouette coefficient.
 
 ```
-gmm <- Mclust(double_ring, G=1:10)
+## Solutions at K=2
+mcl_2 <- Mclust(double_ring, G=2, verbose=F)
+hcl_2 <- silhouetteHclust(double_ring, 2, hcl=hcl)
+kcl_2 <- silhouetteKmeans(double_ring, 2)
 
-## Silhouette score
-cluster_silhouettes <- sapply(2:10, function(k) {
-  hcl_labels <- cutree(hcl, k)
-  kcl_labels <- KMeans_rcpp(double_ring, k, num_init = 5)$clusters
-  c(K=k,
-    sil_hcl=colMeans(silhouette(hcl_labels, dist_data))["sil_width"],
-    sil_kcl=colMeans(silhouette(kcl_labels, dist_data))["sil_width"])
+## Solutions chosen from respective criteria
+
+### GMM
+dens_global <- globalDensityEstimation(double_ring, G=G, GMax=GMax)
+dens_global <- lapply(dens_global, function(x) {
+  # Change 1_1, 2_1, ... to 1, 2, ... for visualization clarity
+  x$class <- gsub("_\\d*", "", x$class)
+  x
 })
+part_global <- apply(computePosteriorProbMatrix(dens_global, double_ring), 1, which.max)
 
-## Hier Clustering
-hcl_K <- cluster_silhouettes[1, which.max(cluster_silhouettes[2, ])]
-hcl_labels <- cutree(hcl, hcl_K)
+### Hier Clust
+part_local_hcl <- silhouetteHclust(double_ring, 
+                                   hcl=hcl)
 
-## k-means
-kcl_K <- cluster_silhouettes[1, which.max(cluster_silhouettes[nrow(cluster_silhouettes), ])]
-kcl <- ClusterR::KMeans_rcpp(double_ring, kcl_K, num_init = 5)
-kcl_labels <- kcl$clusters
+### K-means; seed is chosen to align with localizedDensityEstimation later
+part_local_kcl <- silhouetteKmeans(double_ring, 
+                                   seed=phmSeeds(1000, 1))
 ```
 
-Run the PHM algorithm
+## Localized Density Estimation for $k$-means and Hierarchical Clustering
+
+Here, we fit a localized density estimate based on the $k$-means and hierarchical clustering partitions.
+Note that the results below use a distance scaling factor of 2 for the weighting scheme (rather than the default 1). 
+The results are nearly identical without this scaling factor, the value was chosen ad-hoc to speed up the density estimation by reducing the number of out-of-cluster points used considered (increasing the distances reduces their out-of-cluster weight, causing more observations to fall below the default weight threshold of 0.005).
+Without the increased scaling factor, a cluster with 719 observations will use around 3,500 total points for density estimation, while only having a total assigned weight of 710 across all those observations.
 
 ```
-gmm_params <- constructPmcParamsMclust(gmm)
-phm_gmm <- PHM(paramsList=gmm_params, 
-               data=double_ring,
-               batchSize=1e5)
-
-kcl_params <- constructPmcParamsWeightedPartition(
-  kcl_labels,
-  data
+dens_local_hcl <- localizedDensityEstimation(
+  double_ring,
+  partitionFunc = silhouetteHclust,
+  partitionFuncParams = list(hcl=hcl),
+  weightFunc = distanceWeightFunc,
+  weightFuncParams = list(scaling=2),
+  preserveClusters = T,
+  verbose=4
 )
-phm_kcl <- PHM(paramsList=kcl_params, 
-               data=double_ring,
-               batchSize=1e5)
 
-hcl_params <- constructPmcParamsWeightedPartition(
-  hcl_labels,
-  data
-)
-phm_hcl <- PHM(paramsList=hcl_params, 
-               batchSize=1e5,
-               data=double_ring)
-```
-
-Visualize the results
-
-```
-htmp_gmm <- plotPHMMatrix(phm_gmm,
-                          displayAxis = "label",
-                          fillScale="pmcdist",
-                          displayAxisSize = 6) + plot_theme
-htmp_kcl <- plotPHMMatrix(phm_kcl,
-                          displayAxis = "label",
-                          fillScale="pmcdist",
-                          displayAxisSize = 6) + plot_theme
-htmp_hcl <- plotPHMMatrix(phm_hcl,
-                          displayAxis = "label",
-                          fillScale="pmcdist",
-                          displayAxisSize = 6) + plot_theme
-
-dendro_gmm <- plotPHMDendrogram(phm_gmm, 
-                                scaleHeights = "log10", 
-                                displayAxis = "label",
-                                displayAxisSize = 6, 
-                                suppressLabels = T) + plot_theme
-dendro_kcl <- plotPHMDendrogram(phm_kcl, 
-                                scaleHeights = "log10", 
-                                displayAxis = "label",
-                                displayAxisSize = 6,
-                                suppressLabels = T) + plot_theme
-dendro_hcl <- plotPHMDendrogram(phm_hcl, 
-                                scaleHeights = "log10", 
-                                displayAxis = "label",
-                                displayAxisSize = 6,
-                                suppressLabels = T) + plot_theme
-
-
-### Cluster solutions
-dat_gmm <- data_plot(double_ring, gmm$classification) + ggtitle("GMM")
-dat_kcl <- data_plot(double_ring, kcl_labels) + ggtitle("k-means")
-dat_hcl <- data_plot(double_ring, hcl_labels) + ggtitle("Hier. Clust")
-
-ggarrange(
-  dat_gmm,    dat_kcl,    dat_hcl,    NULL, #dat_louvain,
-  dendro_gmm, dendro_kcl, dendro_hcl, NULL, #dendro_louvain,
-  htmp_gmm,   htmp_kcl,   htmp_hcl,   get_legend(htmp_gmm, "right"),
-  widths=c(4, 4, 4, 1),
-  nrow=3, ncol=4
+dens_local_kcl <- localizedDensityEstimation(
+  double_ring,
+  partitionFunc = silhouetteKmeans,
+  weightFunc = distanceWeightFunc,
+  weightFuncParams = list(scaling=2),
+  preserveClusters = T,
+  verbose=4
 )
 ```
 
-<center>
-<img class="figure" src="figures/double_ring/double_ring_res.png" alt="Alt Text" width=750>
-</center>
+## Running the PHM Algorithm
 
+The estimated densities can be passed directly to the `PHMv2` function.
 
-Helper functions
+```
+phm_global <- PHMv2(dens_global,
+                    verbose=T)
+
+phm_local_hcl <- PHMv2(dens_local_hcl,
+                       verbose=T)
+
+phm_local_kcl <- PHMv2(dens_local_kcl,
+                       verbose=T)
+```
+
+## Visualizations and Figure Generation
+
+The code below generates the figure of results shown above.
+Note that for the partition plots, the code below uses `densityLevels=0` to suppress the density contours in `plotDensity2D`.
+The provided density is effectively ignored, the function used in this way will only display the partition.
+`ggplot2` will warn that no contours were generated, which is expected behavior.
+Note that the density parameters are still used for the label generation (when `displayDensityClasses=T`), so for the `plt_global` and `plt_local_*` figures the correct density parameters must be provided.
 
 ```
 plot_theme <- theme(text = element_text(size=7),
                     title = element_text(size=7))
 
-data_plot <- function(data, labels, pallette="Paired", colors=NULL, suppress_labels=F) {
-  labs <- unique(labels)
-  if (is.null(colors)) colors <- RColorBrewer::brewer.pal(length(labs), pallette)
-  names(colors) <- labs
-  
-  plot_df <- cbind(data.frame(data), 
-                   color=factor(labels,
-                                levels=labs,
-                                ordered=T))
-  
-  out <- ggplot(plot_df, 
-         aes(x=X1, y=X2,
-             color=color)) +
-    geom_point(size=0.5) +
-    scale_color_manual(values=colors) +
-    theme_bw() +
-    theme(legend.position = "none") +
-    xlab("") + ylab("") + plot_theme
-  
-  if (!suppress_labels)
-    out <- out + 
-      geom_label(aes(label=color, color=NULL), 
-                 data=plot_df %>% 
-                   group_by(color) %>% 
-                   summarize(X1=median(X1), X2=median(X2)),
-                 size=2)
-  
-  return(out)
-}
+density_levels <- c(0) # Suppress density levels; will trigger warnings
+point_args <- list(alpha=0.5, size=0.3)
+label_args <- list(size=2.5)
+
+
+## K=2 visualizations; uses trick w/ density_levels = 0 to suppress density
+## constructPmcParamsMclust(mcl_2) below is a placeholder as a density is required for the function.
+plt_mcl_2 <- plotDensity2D(
+  constructPmcParamsMclust(mcl_2), 
+  double_ring, mcl_2$classification, 
+  densityLevels = density_levels) + 
+  plot_theme +  ggtitle("GMM")
+plt_hcl_2 <- plotDensity2D(
+  constructPmcParamsMclust(mcl_2),
+  double_ring, hcl_2, 
+  densityLevels = density_levels) + 
+  plot_theme +  ggtitle("Hier. Clust")
+plt_kcl_2 <- plotDensity2D(
+  constructPmcParamsMclust(mcl_2), 
+  double_ring, kcl_2, 
+  densityLevels = density_levels) + 
+  plot_theme + ggtitle("k-means")
+
+
+## Silhouette/BIC Solutions
+plt_global <- plotDensity2D(
+  dens_global, 
+  double_ring,
+  part_global,
+  colorDensity = T,
+  displayDensityClasses=T,
+  densityClassArgs=label_args,
+  densityLevels = density_levels,
+  pointArgs = point_args) +
+  plot_theme
+
+plt_local_hcl <- plotDensity2D(
+  dens_local_hcl, 
+  double_ring,
+  part_local_hcl,
+  colorDensity = T,
+  displayDensityClasses=T,
+  densityClassArgs=label_args,
+  densityLevels = density_levels,
+  pointArgs = point_args) +
+  plot_theme
+
+plt_local_kcl <- plotDensity2D(
+  dens_local_kcl, 
+  double_ring,
+  part_local_kcl,
+  colorDensity = T,
+  displayDensityClasses=T,
+  densityClassArgs=label_args,
+  densityLevels = density_levels,
+  pointArgs = point_args) +
+  plot_theme
+
+
+## PHM Dendrograms + Heatmaps
+dend_global <- plotPHMv2Dendrogram(phm_global, displayAxis = "label") + plot_theme
+dend_local_hcl <- plotPHMv2Dendrogram(phm_local_hcl, displayAxis = "label") + plot_theme
+dend_local_kcl <- plotPHMv2Dendrogram(phm_local_kcl, displayAxis = "label") + plot_theme
+
+htmp_global <- plotPHMv2Heatmap(phm_global, displayAxis = "label") + plot_theme
+htmp_local_hcl <- plotPHMv2Heatmap(phm_local_hcl, displayAxis = "label") + plot_theme
+htmp_local_kcl <- plotPHMv2Heatmap(phm_local_kcl, displayAxis = "label") + plot_theme
+
+
+plt <- ggarrange(plt_mcl_2, plt_global, dend_global, htmp_global,
+                 plt_hcl_2, plt_local_hcl, dend_local_hcl, htmp_local_hcl,
+                 plt_kcl_2, plt_local_kcl, dend_local_kcl, htmp_local_kcl,
+                 ncol=4, nrow=3)
+plot(plt)
 ```

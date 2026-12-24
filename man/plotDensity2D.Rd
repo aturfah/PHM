@@ -16,10 +16,12 @@ plotDensity2D(
   densityLevels = c(0.05, 0.1),
   densityLevelWidth = 0.5,
   colorDensity = FALSE,
+  displayDensityClasses = FALSE,
   textSize = 8,
   legendPosition = "none",
   pointArgs = list(),
-  contourArgs = list()
+  contourArgs = list(),
+  densityClassArgs = list()
 )
 }
 \arguments{
@@ -40,7 +42,12 @@ points. If \code{NULL}, all points get the first color.}
 
 \item{colors}{Character vector of colors. Used for the points and, when
 \code{colorDensity = TRUE}, for the contours. Defaults to the 12-color
-\code{RColorBrewer} "Paired" palette.}
+\code{RColorBrewer} "Paired" palette. Clusters take colors in
+\code{paramsList} order. If any \code{partition} label matches a cluster
+\code{class}, points with that label get the same color as the cluster,
+and partition labels that match no class take the colors after the
+clusters'. Otherwise the partition levels take colors from the start of
+\code{colors}, in factor-level order.}
 
 \item{xlim, ylim}{Length-2 numeric vectors giving the plot window, which is
 also the region where densities are evaluated. If \code{NULL}, each is
@@ -63,6 +70,9 @@ on the scale of the data (see Failure cases).}
 \item{colorDensity}{Logical. If \code{TRUE}, each cluster's contours get a
 color from \code{colors}; otherwise all contours are black.}
 
+\item{displayDensityClasses}{Logical. If \code{TRUE}, each cluster's \code{class} is
+drawn at its center (see Details). Default \code{FALSE}.}
+
 \item{textSize}{Base text size passed to \code{ggplot2::element_text()}.}
 
 \item{legendPosition}{Passed to \code{ggplot2::theme(legend.position = )};
@@ -80,6 +90,14 @@ partition coloring.}
 defaults: \code{linewidth} takes precedence over
 \code{densityLevelWidth}, and \code{color}/\code{colour} replaces black
 (or the per-cluster colors when \code{colorDensity = TRUE}).}
+
+\item{densityClassArgs}{Named list of extra arguments passed to
+\code{ggplot2::geom_label()} for the density classs labels, e.g.
+\code{list(size = 2, fill = "grey90")}. Values here override the defaults:
+\code{size} replaces the size derived from \code{textSize}, and
+\code{label} replaces the \code{class} labels. Vectors need one entry per
+cluster, in \code{paramsList} order. Ignored when
+\code{displayDensityClasses = FALSE}.}
 }
 \value{
 A \code{ggplot} object.
@@ -104,8 +122,8 @@ heights are on the scale of the full mixture.
 \item \code{partition} does not have length \code{nrow(X)}.
 \item \code{X} is \code{NULL} and either \code{xlim} or \code{ylim} is
 missing.
-\item \code{pointArgs} or \code{contourArgs} is not a list, has unnamed
-elements, or sets \code{mapping}, \code{data} or (for contours)
+\item \code{pointArgs}, \code{contourArgs} or \code{densityClassArgs} is not a
+list, has unnamed elements, or sets \code{mapping}, \code{data} or (for contours)
 \code{breaks}; use \code{densityLevels} for the contour breaks.
 \item A cluster's \code{mean} or \code{var} has the wrong shape, or a
 covariance matrix is not symmetric positive definite. The error then
@@ -113,8 +131,10 @@ comes from \code{mvtnorm::dmvnorm()}.
 }
 \strong{Warnings}
 \itemize{
-\item \code{partition} has more levels than \code{colors}. A warning is
-issued, and printing the plot will then fail in
+\item \code{partition} needs more colors than \code{colors} has (when
+labels match classes, this counts the clusters plus the partition
+labels that are not classes). A warning is issued, and printing the
+plot will then fail in
 \code{scale_color_manual()} ("Insufficient values in manual scale").
 Supply a longer \code{colors} vector.
 \item \code{colorDensity = TRUE} but there are more clusters than
@@ -133,6 +153,8 @@ that axis have zero width and no contours can be drawn. Set
 \item Limits are applied with \code{coord_cartesian()}, so points and
 contours outside \code{xlim}/\code{ylim} are hidden, not dropped.
 \code{ggplot2}'s default 5\\% axis expansion still applies.
+\item The center of a curved cluster can fall outside of its high-density
+region (e.g., a full ring is labelled at the middle of the ring).
 }
 }
 
@@ -146,5 +168,10 @@ paramsList <- list(
 )
 plotDensity2D(paramsList, xlim = c(-4, 8), ylim = c(-4, 8),
               densityLevels = c(0.01, 0.05), colorDensity = TRUE)
+
+## Label the clusters
+plotDensity2D(paramsList, xlim = c(-4, 8), ylim = c(-4, 8),
+              densityLevels = c(0.01, 0.05), colorDensity = TRUE,
+              displayDensityClasses = TRUE, densityClassArgs = list(size = 4))
 
 }
