@@ -6,7 +6,7 @@ Due to the nonlinear nature of the structure, these methods fail to recover the 
 When $K$ is chosen from a range of values using a cluster selection criterion (e.g., Silhouette score, BIC), the methods over-cluster the data and select the largest value considered ($K=10$), as seen in the second column.
 
 Starting from these over-clustered solutions, we can use the PHM algorithm to recover the true underlying structure. 
-The GMM (fit using `globalDensityEstimation`) can be passed directly into the `PHMv2()` function.
+The GMM (fit using `globalDensityEstimation()`) can be passed directly into the `PHMv2()` function.
 For the $k$-means and hierarchical clustering partitions we use the `localizedDensityEstimation()` function with a distance-based weighting scheme (`distanceWeightFunc()`) to obtain the density estimates for the clusters. For more details on the density estimation procedures, please see the [Density Estimation Page](density_estimation/global_localized.md).
 
 In all cases, the PHM algorithm correctly recovers the double ring structure at $K=2$. 
@@ -26,8 +26,8 @@ The code to generate these results is shown below.
 Here, in addition to setting up the environment and loading the relevant libraries, we set hyperparameters and define clustering functions for the downstream analysis.
 
 - `G` and `Gmax`: The range and maximum number of clusters/components for the GMM, $k$-means and hierarchical clustering solutions
-- `silhouetteKmeans` and `silhouetteHclust`: Functions to select $K$ for the respective clustering method based on the silhouette score. Parameterized to be passed to `localizedDensityEstimation()`.
-- `hcl`: The hierarchical clustering solution is precomputed so it may be passed to `silhouetteHclust` without being recomputed.
+- `silhouetteKmeans()` and `silhouetteHclust()`: Functions to select $K$ for the respective clustering method based on the silhouette score. Parameterized to be passed to `localizedDensityEstimation()`.
+- `hcl`: The hierarchical clustering solution is precomputed so it may be passed to `silhouetteHclust()` without being recomputed.
 
 ```
 library(PHM)
@@ -151,7 +151,7 @@ dens_local_kcl <- localizedDensityEstimation(
 
 ## Running the PHM Algorithm
 
-The estimated densities can be passed directly to the `PHMv2` function.
+The estimated densities can be passed directly to the `PHMv2()` function.
 
 ```
 phm_global <- PHMv2(dens_global,
@@ -167,7 +167,7 @@ phm_local_kcl <- PHMv2(dens_local_kcl,
 ## Visualizations and Figure Generation
 
 The code below generates the figure of results shown above.
-Note that for the partition plots, the code below uses `densityLevels=0` to suppress the density contours in `plotDensity2D`.
+Note that for the partition plots, the code below uses `densityLevels=0` to suppress the density contours in `plotDensity2D()`.
 The provided density is effectively ignored, the function used in this way will only display the partition.
 `ggplot2` will warn that no contours were generated, which is expected behavior.
 Note that the density parameters are still used for the label generation (when `displayDensityClasses=T`), so for the `plt_global` and `plt_local_*` figures the correct density parameters must be provided.
