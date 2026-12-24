@@ -292,7 +292,12 @@ localizedDensityEstimation <- function(X,
                                        weights=w, 
                                        verbose=verbose, ...)
                 pars <- constructPmcParamsMclust(wmcl, T)
-                pars$class <- paste(k, idx, sep="_")
+                if (M == 1) {
+                  pars$class <- k
+                } else {
+                  ## Prefix cluster label with replicate
+                  pars$class <- paste(idx, k, sep="_")
+                }
                 if (preserveClusters) {
                     pars$prob <- pars$prob * prob_reweight
                 } else {
@@ -475,8 +480,8 @@ distanceWeightFunc <- function(X, partition, removeSelfDistance=F, scaling=1, ag
 #'   defaults: \code{linewidth} takes precedence over
 #'   \code{densityLevelWidth}, and \code{color}/\code{colour} replaces black
 #'   (or the per-cluster colors when \code{colorDensity = TRUE}).
-#' @param labelArgs Named list of extra arguments passed to
-#'   \code{ggplot2::geom_label()} for the cluster labels, e.g.
+#' @param densityClassArgs Named list of extra arguments passed to
+#'   \code{ggplot2::geom_label()} for the density classs labels, e.g.
 #'   \code{list(size = 2, fill = "grey90")}. Values here override the defaults:
 #'   \code{size} replaces the size derived from \code{textSize}, and
 #'   \code{label} replaces the \code{class} labels. Vectors need one entry per
@@ -493,7 +498,7 @@ distanceWeightFunc <- function(X, partition, removeSelfDistance=F, scaling=1, ag
 #'   \item \code{partition} does not have length \code{nrow(X)}.
 #'   \item \code{X} is \code{NULL} and either \code{xlim} or \code{ylim} is
 #'     missing.
-#'   \item \code{pointArgs}, \code{contourArgs} or \code{labelArgs} is not a
+#'   \item \code{pointArgs}, \code{contourArgs} or \code{densityClassArgs} is not a
 #'     list, has unnamed elements, or sets \code{mapping}, \code{data} or (for contours)
 #'     \code{breaks}; use \code{densityLevels} for the contour breaks.
 #'   \item A cluster's \code{mean} or \code{var} has the wrong shape, or a
@@ -542,7 +547,7 @@ distanceWeightFunc <- function(X, partition, removeSelfDistance=F, scaling=1, ag
 #' ## Label the clusters
 #' plotDensity2D(paramsList, xlim = c(-4, 8), ylim = c(-4, 8),
 #'               densityLevels = c(0.01, 0.05), colorDensity = TRUE,
-#'               displayDensityClasses = TRUE, labelArgs = list(size = 4))
+#'               displayDensityClasses = TRUE, densityClassArgs = list(size = 4))
 #'
 #' @importFrom ggplot2 .data
 #' @export 
@@ -562,7 +567,7 @@ plotDensity2D <- function(paramsList,
                           legendPosition = "none",
                           pointArgs = list(),
                           contourArgs = list(),
-                          labelArgs = list()) {
+                          densityClassArgs = list()) {
  
   ## ---- Extra geom arguments ----
   checkGeomArgs <- function(args, argName, reserved) {
@@ -577,7 +582,7 @@ plotDensity2D <- function(paramsList,
   }
   checkGeomArgs(pointArgs, "pointArgs", c("mapping", "data"))
   checkGeomArgs(contourArgs, "contourArgs", c("mapping", "data", "breaks"))
-  checkGeomArgs(labelArgs, "labelArgs", c("mapping", "data"))
+  checkGeomArgs(densityClassArgs, "densityClassArgs", c("mapping", "data"))
  
   ## ---- Component names ----
   density_classes <- vapply(seq_along(paramsList), function(i) {
@@ -714,7 +719,7 @@ plotDensity2D <- function(paramsList,
                            name = density_classes)
     labelDefaults <- list(data = label_df, size = textSize / ggplot2::.pt,
                           show.legend = FALSE)
-    labelDefaults[names(labelArgs)] <- labelArgs
+    labelDefaults[names(densityClassArgs)] <- densityClassArgs
     plt <- plt + do.call(ggplot2::geom_label, c(
       list(mapping = ggplot2::aes(x = .data$X, y = .data$Y,
                                   label = .data$name)),
