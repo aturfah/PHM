@@ -292,7 +292,7 @@ localizedDensityEstimation <- function(X,
                                        weights=w, 
                                        verbose=verbose, ...)
                 pars <- constructPmcParamsMclust(wmcl, T)
-                pars$class <- paste(idx, k, sep="_")
+                pars$class <- paste(k, idx, sep="_")
                 if (preserveClusters) {
                     pars$prob <- pars$prob * prob_reweight
                 } else {
