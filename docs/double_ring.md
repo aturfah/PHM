@@ -1,26 +1,38 @@
 # Simulated Example: Double Ring
 
-This example is a simulated dataset consisting of 5,000 observations drawn from two concentric rings provided in the PHM package.
-Due to the nonlinear nature of the structure, standard clustering methods such as GMMs, $k$-means, and hierarchical clustering with Ward linkage will fail to recover the underlying structure, even if $K=2$ is fixed, as can be seen in the left-most column.
-When using cluster selection criteria (e.g., Silhouette score, BIC), they tend to over-cluster the data ($K=10$), as seen in the second column.
+This example uses the simulated `double_ring` dataset, provided in the PHM package, consisting of 5,000 observations drawn from two concentric rings.
+We consider three clustering methods in this example: Gaussian Mixture Models, hierarchical clustering with the Ward linkage, and $k$-means (corresponding to the rows of the figure below).
+Due to the nonlinear nature of the structure, these methods fail to recover the underlying structure, even if $K=2$ is correctly specified, as can be seen in the left-most column.
+When $K$ is chosen from a range of values using a cluster selection criterion (e.g., Silhouette score, BIC), the methods over-cluster the data and select the largest value considered ($K=10$), as seen in the second column.
 
-Starting from these over-clustered solutions, we can use the PHM algorithm to recover the true structure. 
+Starting from these over-clustered solutions, we can use the PHM algorithm to recover the true underlying structure. 
 The GMM (fit using `globalDensityEstimation`) can be passed directly into the `PHMv2()` function.
-For the partitions we use the `localizedDensityEstimation()` function with a distance-based weighting scheme (`distanceWeightFunc()`) and a scaling factor of 2 to obtain the density estimates for the clusters.
-In all cases, the distinct ring structures can be clearly read from groupings of clusters in the PHM dendrogram and heatmap.
+For the $k$-means and hierarchical clustering partitions we use the `localizedDensityEstimation()` function with a distance-based weighting scheme (`distanceWeightFunc()`) to obtain the density estimates for the clusters. For more details on the density estimation procedures, please see the [Density Estimation Page](density_estimation/global_localized.md).
+
+In all cases, the PHM algorithm correctly recovers the double ring structure at $K=2$. 
+The procedure first combines clusters within the respective rings, only combining the two rings in the final merge.
+For example, the GMM dendrogram at $K=2$ has clusters 1, 2, 3, and 5 (the inner ring) in a separate branch from clusters 4, 6, 7, 8, 9, 10 (the outer ring).
+Also note that the height of the final across-ring merge is much greater than those which merge within-ring, suggesting the final merge captures structures at a much lower resolution than the previous ones.
+These inferences can also be drawn from the heatmaps, where the rings appear as two distinct blocks with high similarity between clusters within the rings.
 
 <center>
 <img class="figure" src="figures/double_ring/full_vis.png" alt="Alt Text" width="800px">
 </center>
 
-The code to generate these results are shown below.
+The code to generate these results is shown below.
 
 ## Preliminaries: Libraries and Helper Functions
+
+Here, in addition to setting up the environment and loading the relevant libraries, we set hyperparameters and helper functions for the downstream analysis
+
+- `G` and `Gmax`: The maximum number of clusters/components for the GMM, $k$-means and hierarchical clustering solutions
+- `silhouetteKmeans` and `silhouetteHclust`: Functions to select $K$ for the respective clustering method based on the silhouette score. Parameterized to be passed to `localizedDensityEstimation()`.
+- `hcl`: The hierarchical clustering solution is precomputed so it may be passed to `silhouetteHclust` without being recomputed.
 
 ```
 library(PHM)
 library(mclust)
-library(ClusterR) ## Kmeans_rcpp
+library(ClusterR)
 library(ggplot2)
 library(ggpubr)
 
@@ -53,7 +65,7 @@ silhouetteKmeans <- function(X, K_range=2:GMax, num_init=1, seed=1) {
 
 silhouetteHclust <- function(X, K_range=2:GMax, seed=1, hcl=NULL) {
   if (is.null(hcl)) {
-    dist_data <- dist(double_ring, method="euclidean")
+    dist_data <- dist(X, method="euclidean")
     hcl <- hclust(dist_data, method="ward.D2")
   }
   max_sil <- -Inf
@@ -74,12 +86,14 @@ silhouetteHclust <- function(X, K_range=2:GMax, seed=1, hcl=NULL) {
   max_soln
 }
 
-## Partitoning methods
+## Partitioning methods
 dist_data <- dist(double_ring, method="euclidean")
 hcl <- hclust(dist_data, method="ward.D2")
 ```
 
 ## Cluster Solutions at K=2 and chosen via criteria
+
+In addition to fitting the cluster solutions at $K=2$, we also choose a GMM as well as $k$-means and hierarchical clustering solution based on BIC and silhouette coefficient, respectively.
 
 ```
 ## Solutions at K=2
@@ -92,7 +106,7 @@ kcl_2 <- silhouetteKmeans(double_ring, 2)
 ### GMM
 dens_global <- globalDensityEstimation(double_ring, G=G, GMax=GMax)
 dens_global <- lapply(dens_global, function(x) {
-  # Change 1_1, 2_1, ... to 1, 2, ...
+  # Change 1_1, 2_1, ... to 1, 2, ... for visualization clarity
   x$class <- gsub("_\\d*", "", x$class)
   x
 })
@@ -108,6 +122,11 @@ part_local_kcl <- silhouetteKmeans(double_ring,
 ```
 
 ## Localized Density Estimation for $k$-means and Hierarchical Clustering
+
+Here, we fit a localized density estimate based on the $k$-means and hierarchical clustering partitions.
+Note that the results below use a distance scaling factor of 2 for the weighting scheme (rather than the default 1). 
+The results are nearly identical without this scaling factor, this value was chosen to speed up the density estimation by reducing the number of out-of-cluster points used.
+Without the increased scaling factor, a cluster with 719 observations will use around 3,500 total points for density estimation, while only having a total assigned weight of 710 across all those observations.
 
 ```
 dens_local_hcl <- localizedDensityEstimation(
@@ -131,6 +150,9 @@ dens_local_kcl <- localizedDensityEstimation(
 ```
 
 ## Running the PHM Algorithm
+
+The estimated densities can be passed directly to the `PHMv2` function.
+
 ```
 phm_global <- PHMv2(dens_global,
                     verbose=T)
@@ -143,6 +165,11 @@ phm_local_kcl <- PHMv2(dens_local_kcl,
 ```
 
 ## Visualizations
+
+The functions below generate the plots for the figure above.
+Note that for the partition plots, the code below passes `densityLevels=0` to suppress the density contours in `plotDensity2D`.
+Regardless of the density provided, the function used in this way will display the partition; the provided density is effectively ignored.
+
 ```
 plot_theme <- theme(text = element_text(size=7),
                     title = element_text(size=7))
@@ -153,16 +180,20 @@ label_args <- list(size=2.5)
 
 
 ## K=2 visualizations; uses trick w/ density_levels = 0 to suppress density
+## constructPmcParamsMclust(mcl_2) below is a placeholder as a density is required for the function.
 plt_mcl_2 <- plotDensity2D(
-  constructPmcParamsMclust(mcl_2), double_ring, mcl_2$classification, 
+  constructPmcParamsMclust(mcl_2), 
+  double_ring, mcl_2$classification, 
   densityLevels = density_levels) + 
   plot_theme +  ggtitle("GMM")
 plt_hcl_2 <- plotDensity2D(
-  constructPmcParamsMclust(mcl_2), double_ring, hcl_2, 
+  constructPmcParamsMclust(mcl_2),
+  double_ring, hcl_2, 
   densityLevels = density_levels) + 
   plot_theme +  ggtitle("Hier. Clust")
 plt_kcl_2 <- plotDensity2D(
-  constructPmcParamsMclust(mcl_2), double_ring, kcl_2, 
+  constructPmcParamsMclust(mcl_2), 
+  double_ring, kcl_2, 
   densityLevels = density_levels) + 
   plot_theme + ggtitle("k-means")
 
